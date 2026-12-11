@@ -445,12 +445,29 @@ def test_git_env_is_minimal_and_hooks_disabled(tmp_path, monkeypatch):
 def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
+    # First-party 1nc0gn30 repo: not third-party, not in NullAITech CLI pull list
     g = json.loads(tools.studio_tool({"tool_id": "ghidra-mcp-bridge"}))
-    assert g["third_party"] is True and g["pull_command"] is None
-    r = json.loads(tools.pull_tool({"tool_id": "ghidra-mcp-bridge"}))
+    assert g["third_party"] is False and g["pull_command"] is None
+    # Synthetic third-party repo must still be flagged and refused by pull_tool
+    fake_tp = {
+        "id": "ext-third-party-demo",
+        "name": "External Demo",
+        "category": "Test",
+        "description": "External third-party repository",
+        "version": "1.0.0",
+        "github": "https://github.com/external-org/ext-tool",
+        "published": True,
+        "studio_url": "https://zoth.nullai.tech/tools/ext-third-party-demo/",
+    }
+    orig_find = tools._find
+    monkeypatch.setattr(tools, "_find", lambda tid: fake_tp if tid == "ext-third-party-demo" else orig_find(tid))
+    tp = json.loads(tools.studio_tool({"tool_id": "ext-third-party-demo"}))
+    assert tp["third_party"] is True and tp["pull_command"] is None
+    r = json.loads(tools.pull_tool({"tool_id": "ext-third-party-demo"}))
     assert r["error"]["code"] == "third_party_repo"
-    w = json.loads(tools.studio_tool({"tool_id": "hexstrike-arsenal"}))
-    assert w["pull_command"] == "npx @nullaitech/zoth pull NullAI-HexStrike-AI-Terminal"
+    monkeypatch.setattr(tools, "_find", orig_find)
+    w = json.loads(tools.studio_tool({"tool_id": "azoth-local-agent"}))
+    assert w["pull_command"] == "npx @nullaitech/zoth pull azoth-local-agent"
     assert json.loads(tools.studio_tool({"tool_id": "jwt-inspector-guard"}))["pull_command"] is None  # 1nc0gn30 repo: not in the CLI list
     m = json.loads(tools.studio_tool({"tool_id": "webmcp-protocol-inspector"}))
     assert m["monorepo"] is True and m["third_party"] is False
@@ -542,11 +559,11 @@ def test_bundled_catalog_has_no_personal_data():
 
 def test_catalog_85_tool_integrity():
     rows = json.loads((ROOT / "data" / "studio_tools.json").read_text(encoding="utf-8"))
-    assert len(rows) == 85
+    assert len(rows) == 86
     by_id = {r["id"]: r for r in rows}
-    assert len(by_id) == 85
+    assert len(by_id) == 86
 
-    valid_exec_types = {"browser", "local_cli", "webgpu", "hybrid"}
+    valid_exec_types = {"browser", "local_cli", "local-daemon", "webgpu", "hybrid"}
     for r in rows:
         assert r["id"] and r["name"] and r["category"] and r["description"]
         assert r["execution_type"] in valid_exec_types, r["id"]
@@ -569,7 +586,7 @@ def test_catalog_85_tool_integrity():
 def test_studio_search_execution_type_and_none_args():
     r_cli = json.loads(tools.studio_search({"execution_type": "local_cli", "limit": 100}))
     assert r_cli["ok"] is True
-    assert r_cli["count"] == 29
+    assert r_cli["count"] == 30
     assert all(item["execution_type"] == "local_cli" for item in r_cli["results"])
     cli_ids = {item["id"] for item in r_cli["results"]}
     assert "zoth-bot-os" in cli_ids and "zoth-comfy-foundry" in cli_ids
@@ -579,7 +596,7 @@ def test_studio_search_execution_type_and_none_args():
 
     # Defensive handling of non-dict args
     r_none = json.loads(tools.studio_search(None))
-    assert r_none["ok"] is True and r_none["count"] == 85
+    assert r_none["ok"] is True and r_none["count"] == 86
 
 
 def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
