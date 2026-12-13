@@ -1,37 +1,98 @@
-import importlib.util, json, os, re, sys, threading
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import importlib.util
+import json
+import os
+import re
+import subprocess as sp
+import sys
+import threading
+import time
+import types
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("zoth_plugin", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
-mod = importlib.util.module_from_spec(spec); sys.modules["zoth_plugin"] = mod; spec.loader.exec_module(mod)
+if "zoth_plugin" in sys.modules:
+    mod = sys.modules["zoth_plugin"]
+else:
+    spec = importlib.util.spec_from_file_location(
+        "zoth_plugin", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)]
+    )
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["zoth_plugin"] = mod
+    spec.loader.exec_module(mod)
 tools = mod.tools
 
 
 class Ctx:
-    def __init__(self): self.tools, self.skills = {}, {}
-    def register_tool(self, name, toolset, schema, handler): self.tools[name] = (schema, handler)
-    def register_skill(self, name, path): self.skills[name] = path
+    def __init__(self, settings=None, redactor=None, profile_name=None):
+        self.tools = {}
+        self.skills = {}
+        self.commands = {}
+        self._settings = dict(settings or {})
+        self._redactor = redactor
+        self.profile_name = profile_name
+        self._unloads = []
+
+    def register_tool(self, name, toolset, schema, handler):
+        self.tools[name] = (schema, handler)
+
+    def register_skill(self, name, path):
+        self.skills[name] = path
+
+    def register_command(self, name, handler, description="", args_hint=""):
+        self.commands[name] = (handler, description, args_hint)
+
+    def get_config(self, key, default=None):
+        return self._settings.get(key, default)
+
+    def redact_text(self, text, *, force=False):
+        if self._redactor:
+            return self._redactor(text, force=force)
+        return text
+
+    def on_unload(self, cb):
+        self._unloads.append(cb)
+
+
+@contextmanager
+def _http_server(handler_cls):
+    srv = HTTPServer(("127.0.0.1", 0), handler_cls)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        yield srv.server_port
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_register():
-    c = Ctx(); mod.register(c)
-    assert set(c.tools) == {
-        "zoth_studio_search",
-        "zoth_studio_tool",
-        "zoth_status",
-        "zoth_pull_tool",
-        "zoth_bridge_post",
-        "zoth_ecosystem_targets",
-        "zoth_growth_directories",
-    }
-    assert "zoth-studio" in c.skills
-    for name, (schema, _) in c.tools.items():
-        assert schema["name"] == name
-    desc = mod.schemas.PULL_TOOL["description"]
-    assert "plugin-data/zoth" in desc
-    assert "./tools" not in desc
-    assert "skills" in desc and "plugins" in desc
+    c = Ctx()
+    mod.register(c)
+    try:
+        assert set(c.tools) == {
+            "zoth_studio_search",
+            "zoth_studio_tool",
+            "zoth_status",
+            "zoth_pull_tool",
+            "zoth_bridge_post",
+            "zoth_ecosystem_targets",
+            "zoth_growth_directories",
+        }
+        assert "zoth-studio" in c.skills
+        assert "zoth" in c.commands
+        for name, (schema, _) in c.tools.items():
+            assert schema["name"] == name
+        desc = mod.schemas.PULL_TOOL["description"]
+        assert "plugin-data/zoth" in desc
+        assert "./tools" not in desc
+        assert "skills" in desc and "plugins" in desc
+    finally:
+        for cb in c._unloads:
+            cb()
 
 
 def test_search_and_tool():
@@ -48,19 +109,31 @@ def test_search_and_tool():
 def test_status_detects_local_service(monkeypatch):
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok":true}')
-        def log_message(self, *a): pass
-    srv = HTTPServer(("127.0.0.1", 0), H); port = srv.server_port
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    monkeypatch.setattr(tools, "SERVICES", [("Fake", port, "/health")])
-    r = json.loads(tools.status({}))
-    srv.shutdown()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"ok":true,"version":"2.0.0"}')
+
+        def log_message(self, *a):
+            pass
+
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable"})
+    with _http_server(H) as port:
+        monkeypatch.setattr(tools, "SERVICES", [("Fake", port, "/health")])
+        r = json.loads(tools.status({"detailed": True}))
     assert r["services"][0]["up"] is True
+    assert r["services"][0]["http_status"] == 200
+    assert r["services"][0]["healthy"] is True
+    assert r["services"][0]["health"] == {"ok": True, "version": "2.0.0"}
 
 
-def test_pull_rejects_unpublished(tmp_path):
-    r = json.loads(tools.pull_tool({"tool_id": "zoth-civilization", "dest_dir": str(tmp_path)}))
-    assert "error" in r
+def test_pull_rejects_unpublished(tmp_path, monkeypatch):
+    _hermes(tmp_path, monkeypatch)
+    _block_git(monkeypatch)
+    # Use a genuinely unpublished catalog entry so the not_published branch is exercised
+    r = json.loads(tools.pull_tool({"tool_id": "anderson-security-sentinel"}))
+    assert r["ok"] is False
+    assert r["error"]["code"] == "not_published"
+    assert r["error"]["studio_url"].startswith("https://zoth.nullai.tech/tools/")
 
 
 _PUBLISHED = "osint-scout-skill"
@@ -68,10 +141,10 @@ _REPO = "osint-scout-skill"
 
 
 class _GitResult:
-    def __init__(self, returncode=0):
+    def __init__(self, returncode=0, stdout="", stderr=""):
         self.returncode = returncode
-        self.stdout = ""
-        self.stderr = ""
+        self.stdout = stdout
+        self.stderr = stderr
 
 
 def _hermes(tmp_path, monkeypatch):
@@ -81,7 +154,7 @@ def _hermes(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(hermes))
     monkeypatch.delenv("HERMES_DATA_DIR_SUFFIX", raising=False)
     cwd = tmp_path / "gateway-cwd"
-    cwd.mkdir()
+    cwd.mkdir(exist_ok=True)
     monkeypatch.chdir(cwd)
     return hermes.resolve(), cwd
 
@@ -89,6 +162,7 @@ def _hermes(tmp_path, monkeypatch):
 def _block_git(monkeypatch):
     def _run(*_a, **_k):
         raise AssertionError("git must not run")
+
     monkeypatch.setattr(tools.shutil, "which", lambda _name: "/usr/bin/git")
     monkeypatch.setattr(tools.subprocess, "run", _run)
 
@@ -118,6 +192,7 @@ def test_pull_allows_dest_under_clone_root(tmp_path, monkeypatch):
     assert Path(r["path"]) == dest
     assert captured["cmd"] == ["git", "clone", "--depth", "1", "--", f"https://github.com/NullAITech/{_REPO}.git", str(dest)]
     assert captured["kwargs"].get("shell") is not True
+    assert captured["kwargs"].get("stdin") == sp.DEVNULL
     assert dest.is_relative_to(hermes / "plugin-data" / "zoth")
 
 
@@ -139,6 +214,27 @@ def test_pull_refuses_escape_into_hermes_skills_or_plugins(tmp_path, monkeypatch
     assert not (hermes / "skills").exists()
     assert not (hermes / "plugins").exists()
     assert not (hermes / "tools").exists()
+
+
+def test_pull_refuses_env_var_exfil_nul_unc_and_drive_relative(tmp_path, monkeypatch):
+    _hermes(tmp_path, monkeypatch)
+    _block_git(monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secretleaked1234567890")
+    bad_dirs = [
+        "tools/$OPENAI_API_KEY",
+        "tools/${OPENAI_API_KEY}",
+        "tools/%OPENAI_API_KEY%",
+        "tools\x00evil",
+        "\\\\attacker\\share",
+        "//attacker/share",
+        "~root/.ssh",
+        "tools\\sub",
+    ]
+    for d in bad_dirs:
+        r = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": d}))
+        assert r["ok"] is False, d
+        assert r["error"]["code"] == "bad_argument", (d, r)
+        assert "sk-secretleaked" not in json.dumps(r)
 
 
 def test_pull_refuses_absolute_path_outside_root(tmp_path, monkeypatch):
@@ -166,6 +262,56 @@ def test_pull_refuses_symlink_that_resolves_outside_root(tmp_path, monkeypatch):
     assert list(outside.iterdir()) == []
 
 
+def test_pull_refuses_data_root_symlink_pointing_outside_or_to_profiles(tmp_path, monkeypatch):
+    hermes, _cwd = _hermes(tmp_path, monkeypatch)
+    _block_git(monkeypatch)
+    outside = tmp_path / "outside_root"
+    outside.mkdir()
+    link_parent = hermes / "plugin-data"
+    link_parent.mkdir(parents=True)
+    (link_parent / "zoth").symlink_to(outside, target_is_directory=True)
+    r = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "tools"}))
+    assert r["ok"] is False
+    assert r["error"]["code"] == "dest_outside_root"
+    assert list(outside.iterdir()) == []
+
+    # Also refuse when plugin-data/zoth points to another sensitive dir inside hermes (e.g. profiles)
+    (link_parent / "zoth").unlink()
+    profiles = hermes / "profiles"
+    profiles.mkdir()
+    (link_parent / "zoth").symlink_to(profiles, target_is_directory=True)
+    r2 = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "tools"}))
+    assert r2["ok"] is False
+    assert r2["error"]["code"] == "dest_outside_root"
+
+
+def test_pull_refuses_symlink_dotgit_gitfile_and_broken_dest_symlink(tmp_path, monkeypatch):
+    hermes, _cwd = _hermes(tmp_path, monkeypatch)
+    _block_git(monkeypatch)
+    dest = hermes / "plugin-data" / "zoth" / "tools" / _REPO
+    dest.parent.mkdir(parents=True)
+
+    # 1. Broken symlink at dest
+    dest.symlink_to(tmp_path / "does-not-exist")
+    r_broken = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert r_broken["ok"] is False and r_broken["error"]["code"] == "dest_outside_root"
+    dest.unlink()
+
+    # 2. Symlinked .git inside dest
+    dest.mkdir()
+    outside_git = tmp_path / "outside.git"
+    outside_git.mkdir()
+    (dest / ".git").symlink_to(outside_git, target_is_directory=True)
+    r_symgit = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert r_symgit["ok"] is False and r_symgit["error"]["code"] == "dest_outside_root"
+    (dest / ".git").unlink()
+
+    # 3. Gitfile (regular file .git containing gitdir: ...)
+    (dest / ".git").write_text(f"gitdir: {outside_git}\n", encoding="utf-8")
+    r_gitfile = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert r_gitfile["ok"] is False and r_gitfile["error"]["code"] == "dest_exists"
+
+
 def test_pull_relative_dest_lands_under_clone_root(tmp_path, monkeypatch):
     hermes, cwd = _hermes(tmp_path, monkeypatch)
     captured = _capture_git(monkeypatch)
@@ -191,21 +337,23 @@ def test_pull_refuses_when_data_root_symlink_points_at_skills(tmp_path, monkeypa
     assert list(skills.iterdir()) == []
 
 
-def test_pull_refuses_dotdot_repo_name(tmp_path, monkeypatch):
+def test_pull_refuses_dotdot_repo_name_and_url_traversal(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
-    monkeypatch.setattr(tools, "_find", lambda _tool_id: {
-        "id": "x",
-        "published": True,
-        "github": "https://github.com/NullAITech/..",
-    })
-    r = json.loads(tools.pull_tool({"tool_id": "x", "dest_dir": "tools"}))
-    assert r["ok"] is False
-    assert r["error"]["code"] == "bad_repo"
+    for bad_gh in (
+        "https://github.com/NullAITech/..",
+        "https://github.com/NullAITech/safe/../../evilorg/badrepo",
+        "https://github.com/NullAITech/-dash",
+    ):
+        monkeypatch.setattr(tools, "_find", lambda _tid, gh=bad_gh: {
+            "id": "x", "published": True, "github": gh,
+        })
+        r = json.loads(tools.pull_tool({"tool_id": "x", "dest_dir": "tools"}))
+        assert r["ok"] is False
+        assert r["error"]["code"] == "bad_repo", (bad_gh, r)
 
 
 def test_pull_prefers_get_hermes_home(tmp_path, monkeypatch):
-    import types
     profile = tmp_path / "profile-home"
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "env-home"))
     cwd = tmp_path / "cwd"
@@ -236,6 +384,39 @@ def test_pull_default_lands_under_plugin_data_root(tmp_path, monkeypatch):
     assert not (hermes / "tools").exists()
 
 
+def test_pull_existing_non_git_git_missing_timeout_and_permission_denied(tmp_path, monkeypatch):
+    hermes, _cwd = _hermes(tmp_path, monkeypatch)
+
+    # Non-git existing directory
+    dest = hermes / "plugin-data" / "zoth" / "tools" / _REPO
+    dest.mkdir(parents=True)
+    (dest / "keep.txt").write_text("safe", encoding="utf-8")
+    _block_git(monkeypatch)
+    r_dir = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert r_dir["ok"] is False and r_dir["error"]["code"] == "dest_exists"
+    assert (dest / "keep.txt").read_text(encoding="utf-8") == "safe"
+
+    # Git missing
+    monkeypatch.setattr(tools.shutil, "which", lambda _name: None)
+    r_nogit = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "other"}))
+    assert r_nogit["ok"] is False and r_nogit["error"]["code"] == "git_missing"
+
+    # Git timeout
+    monkeypatch.setattr(tools.shutil, "which", lambda _name: "/usr/bin/git")
+
+    def _timeout(*_a, **_k):
+        raise sp.TimeoutExpired(cmd="git", timeout=180)
+
+    monkeypatch.setattr(tools.subprocess, "run", _timeout)
+    r_to = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "to_dir"}))
+    assert r_to["ok"] is False and r_to["error"]["code"] == "timeout"
+
+    # Permission error on mkdir
+    monkeypatch.setattr(tools, "_mkdir_under_hermes", lambda _p: (_ for _ in ()).throw(PermissionError("read-only")))
+    r_perm = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "perm_dir"}))
+    assert r_perm["ok"] is False and r_perm["error"]["code"] == "permission_denied"
+
+
 def test_error_shapes():
     r = json.loads(tools.studio_tool({"tool_id": "regex-droid"}))
     assert r["ok"] is False and r["error"]["code"] == "unknown_tool"
@@ -246,17 +427,25 @@ def test_error_shapes():
 
 
 def test_z01_category_filtering():
-    # Exact category filter
-    r1 = json.loads(tools.studio_search({"category": "Security & Recon"}))
+    catalog = tools._tools()
+    expected_recon = sum(1 for t in catalog if t["category"] == "Security & Recon")
+    r1 = json.loads(tools.studio_search({"category": "Security & Recon", "limit": 100}))
     assert r1["ok"] is True
-    assert r1["count"] >= 9
+    assert r1["count"] == expected_recon
     assert all(t["category"] == "Security & Recon" for t in r1["results"])
 
-    # Family prefix filter: 'security' matches all 4 Security & * categories
-    r2 = json.loads(tools.studio_search({"category": "security"}))
+    # Family prefix filter: 'security' matches all Security & * categories
+    expected_sec = sum(1 for t in catalog if t["category"].startswith("Security &"))
+    r2 = json.loads(tools.studio_search({"category": "security", "limit": 100}))
     assert r2["ok"] is True
-    assert r2["count"] > 9
+    assert r2["count"] == expected_sec
     assert all(t["category"].startswith("Security &") for t in r2["results"])
+
+    # Keyword and short prefix category matching
+    r_kw = json.loads(tools.studio_search({"category": "recon"}))
+    assert r_kw["ok"] is True and r_kw["count"] == expected_recon
+    r_pre = json.loads(tools.studio_search({"category": "sec"}))
+    assert r_pre["ok"] is True and r_pre["count"] == expected_sec
 
     # Invalid category returns unknown_category with full list
     r3 = json.loads(tools.studio_search({"category": "nope"}))
@@ -266,41 +455,64 @@ def test_z01_category_filtering():
 
 
 def test_z02_limit_handling():
-    # limit=0 is clamped to 1 (not swallowed into 10)
     r0 = json.loads(tools.studio_search({"limit": 0}))
     assert r0["ok"] is True
     assert len(r0["results"]) == 1
 
-    # limit=None / absent defaults to 10
     r_def = json.loads(tools.studio_search({}))
     assert r_def["ok"] is True
     assert len(r_def["results"]) == 10
 
-    # invalid limit returns bad_argument
     r_bad = json.loads(tools.studio_search({"limit": "invalid"}))
     assert r_bad["ok"] is False
     assert r_bad["error"]["code"] == "bad_argument"
 
 
-def test_z03_search_ranking_and_projection():
-    # Single term query
+def test_z03_search_ranking_filters_and_edge_cases():
     r_jwt = json.loads(tools.studio_search({"query": "jwt"}))
     assert r_jwt["ok"] is True
     assert r_jwt["results"][0]["id"] == "jwt-inspector-guard"
-    # version, execution_type, local_port, and score are projected
-    assert "version" in r_jwt["results"][0]
-    assert "execution_type" in r_jwt["results"][0]
-    assert "local_port" in r_jwt["results"][0]
-    assert "score" in r_jwt["results"][0]
-    assert r_jwt["results"][0]["score"] > 0
+    assert {"version", "execution_type", "local_port", "score"} <= set(r_jwt["results"][0])
+    assert r_jwt["total_catalog"] == len(tools._tools())
+    assert "category_counts" in r_jwt and "execution_types" in r_jwt
 
-    # Multi-term query: AND logic filters unrelated single-term matches
+    # Multi-term AND logic
     r_rb = json.loads(tools.studio_search({"query": "regex builder"}))
     assert r_rb["ok"] is True
     assert r_rb["results"][0]["id"] == "regex-droid-builder"
-    # Ensure unrelated tools containing only 'builder' (like pwa-manifest-builder) without 'regex' are dropped
-    ids = [t["id"] for t in r_rb["results"]]
-    assert "pwa-manifest-builder" not in ids
+    assert "pwa-manifest-builder" not in [t["id"] for t in r_rb["results"]]
+
+    # Fixed scoring regressions: c++ and punctuation-only queries return 0 hits
+    assert json.loads(tools.studio_search({"query": "c++"}))["count"] == 0
+    assert json.loads(tools.studio_search({"query": "---"}))["count"] == 0
+    assert json.loads(tools.studio_search({"query": "!!!"}))["count"] == 0
+
+    # Port number query & camelCase / prefix matching
+    r_port = json.loads(tools.studio_search({"query": "8192"}))
+    assert r_port["results"][0]["id"] == "zoth-autobot"
+    r_crawl = json.loads(tools.studio_search({"query": "crawl"}))
+    assert r_crawl["count"] >= 1
+    r_cipher = json.loads(tools.studio_search({"query": "cipher"}))
+    assert any(x["id"] == "audiocipher-stego-engine" for x in r_cipher["results"])
+
+    # execution_type separator normalization (local_daemon <-> local-daemon)
+    r_ld1 = json.loads(tools.studio_search({"execution_type": "local-daemon", "limit": 100}))
+    r_ld2 = json.loads(tools.studio_search({"execution_type": "local_daemon", "limit": 100}))
+    assert r_ld1["ok"] is True and r_ld1["count"] == r_ld2["count"] >= 9
+
+    # Ergonomic boolean filters
+    r_pub = json.loads(tools.studio_search({"published_only": True, "limit": 100}))
+    assert all(x["published"] is True for x in r_pub["results"])
+    r_loc = json.loads(tools.studio_search({"local_only": True, "limit": 100}))
+    assert all(x["execution_type"] in {"local_cli", "local-daemon", "hybrid"} for x in r_loc["results"])
+    r_hp = json.loads(tools.studio_search({"has_local_port": True, "limit": 100}))
+    assert all(x["local_port"] is not None for x in r_hp["results"])
+    assert json.loads(tools.studio_search({"published_only": "yes"}))["error"]["code"] == "bad_argument"
+
+    # Deterministic alphabetical tie-breaking on empty query
+    r_all = json.loads(tools.studio_search({"limit": 100}))
+    ids = [x["id"] for x in r_all["results"]]
+    assert ids == sorted(ids, key=str.lower)
 
 
 def test_z04_suggest_noise_reduction():
@@ -308,15 +520,15 @@ def test_z04_suggest_noise_reduction():
     assert r["ok"] is False
     assert r["error"]["code"] == "unknown_tool"
     assert r["error"]["did_you_mean"] == ["regex-droid-builder"]
+    assert "zoth-bot-os" in tools._suggest("zoth_bot")
+    assert tools._suggest(123) == []
 
 
-def test_z05_friendly_name_resolution():
-    # studio_tool accepts exact human name
-    r = json.loads(tools.studio_tool({"tool_id": "JWT Inspector Guard"}))
-    assert r["ok"] is True
-    assert r["id"] == "jwt-inspector-guard"
-
-    # studio_tool handles None, empty string, and whitespace gracefully as <missing>
+def test_z05_friendly_name_and_separator_resolution():
+    assert json.loads(tools.studio_tool({"tool_id": "JWT Inspector Guard"}))["id"] == "jwt-inspector-guard"
+    assert json.loads(tools.studio_tool({"tool_id": "regex_droid_builder"}))["id"] == "regex-droid-builder"
+    assert json.loads(tools.studio_tool({"tool_id": "zoth bot os"}))["id"] == "zoth-bot-os"
+    assert json.loads(tools.studio_tool({"tool_id": "zoth_autobot"}))["id"] == "zoth-autobot"
     for empty_val in (None, "", "   "):
         r_none = json.loads(tools.studio_tool({"tool_id": empty_val}))
         assert r_none["ok"] is False
@@ -324,12 +536,11 @@ def test_z05_friendly_name_resolution():
 
 
 def test_z07_services_port_coverage():
-    # Ports 8095-8106, Chronicle vault 8161, and Zoth Bot OS 8190 must all be covered in SERVICES
     ports = {port for _, port, _ in tools.SERVICES}
     for p in range(8095, 8107):
         assert p in ports, f"Port {p} missing from SERVICES"
-    assert 8161 in ports
-    assert 8190 in ports
+    for p in (3000, 5173, 8094, 8110, 8114, 8136, 8161, 8190, 8192, 8765, 8787, 8797, 9393, 9494, 11434):
+        assert p in ports, f"Port {p} missing from SERVICES"
 
 
 def test_z10_errors_documented_in_readme():
@@ -350,18 +561,30 @@ def test_z10_errors_documented_in_readme():
 
 def _bare_repo(tmp_path):
     """Local bare repo with main (2 commits), a tag v1.0.0 on the first commit and a branch dev."""
-    import subprocess as sp
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": os.devnull}
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
     work, bare = tmp_path / "work", tmp_path / "remote.git"
     run = lambda *a, cwd=work: sp.run(["git", *a], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
     work.mkdir()
     run("init", "-q", "-b", "main")
-    (work / "f.txt").write_text("one"); run("add", "."); run("commit", "-qm", "one")
-    first = run("rev-parse", "HEAD"); run("tag", "v1.0.0")
-    run("checkout", "-qb", "dev"); (work / "f.txt").write_text("dev"); run("commit", "-qam", "dev")
-    dev = run("rev-parse", "HEAD"); run("checkout", "-q", "main")
-    (work / "f.txt").write_text("two"); run("commit", "-qam", "two")
+    (work / "f.txt").write_text("one")
+    run("add", ".")
+    run("commit", "-qm", "one")
+    first = run("rev-parse", "HEAD")
+    run("tag", "v1.0.0")
+    run("checkout", "-qb", "dev")
+    (work / "f.txt").write_text("dev")
+    run("commit", "-qam", "dev")
+    dev = run("rev-parse", "HEAD")
+    run("checkout", "-q", "main")
+    (work / "f.txt").write_text("two")
+    run("commit", "-qam", "two")
     second = run("rev-parse", "HEAD")
     run("clone", "-q", "--bare", str(work), str(bare), cwd=tmp_path)
     return bare, first, second, dev
@@ -370,30 +593,33 @@ def _bare_repo(tmp_path):
 def _use_local_remote(monkeypatch, bare):
     url = bare.resolve().as_uri()
     monkeypatch.setattr(tools, "_repo_url", lambda _t: url)
-    # Tests only: allow file:// so we never touch the network. Hooks stay disabled.
-    monkeypatch.setattr(tools, "GIT_SAFE_CONFIG", ["-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always"])
+    monkeypatch.setattr(
+        tools,
+        "GIT_SAFE_CONFIG",
+        ["-c", f"core.hooksPath={os.devnull}", "-c", "core.symlinks=false", "-c", "protocol.file.allow=always"],
+    )
 
 
-def test_z11_real_git_ref_checkout(tmp_path, monkeypatch):
+def test_z11_real_git_ref_checkout_and_ff_update(tmp_path, monkeypatch):
     hermes, _cwd = _hermes(tmp_path, monkeypatch)
     bare, first, second, dev = _bare_repo(tmp_path)
     _use_local_remote(monkeypatch, bare)
     dest = hermes / "plugin-data" / "zoth" / "tools" / _REPO
     pull = lambda **kw: json.loads(tools.pull_tool({"tool_id": _PUBLISHED, **kw}))
 
-    r = pull(ref="v1.0.0")                      # fresh clone of a tag
+    r = pull(ref="v1.0.0")
     assert r["ok"] is True, r
     assert r["commit"] == first and (dest / "f.txt").read_text() == "one"
 
-    r = pull(ref="dev")                         # re-pull a pinned checkout onto a branch
+    r = pull(ref="dev")
     assert r["ok"] is True, r
     assert r["commit"] == dev and (dest / "f.txt").read_text() == "dev"
 
-    r = pull(ref=first)                         # full SHA on an existing checkout
+    r = pull(ref=first)
     assert r["ok"] is True, r
     assert r["commit"] == first
 
-    r = pull()                                  # unpinned re-pull of a detached checkout -> default branch tip
+    r = pull()
     assert r["ok"] is True, r
     assert r["commit"] == second and (dest / "f.txt").read_text() == "two"
 
@@ -401,18 +627,24 @@ def test_z11_real_git_ref_checkout(tmp_path, monkeypatch):
     assert r["ok"] is False and r["error"]["code"] == "git_failed"
 
 
-def test_z11_real_git_fresh_clone_by_sha(tmp_path, monkeypatch):
+def test_z11_real_git_fresh_clone_by_sha_and_branch_ff(tmp_path, monkeypatch):
     hermes, _cwd = _hermes(tmp_path, monkeypatch)
-    bare, first, _second, _dev = _bare_repo(tmp_path)
+    bare, first, second, _dev = _bare_repo(tmp_path)
     _use_local_remote(monkeypatch, bare)
     monkeypatch.setattr(tools, "GIT_SAFE_CONFIG", tools.GIT_SAFE_CONFIG + ["-c", "uploadpack.allowAnySHA1InWant=true"])
     r = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "ref": first}))
     assert r["ok"] is True, r
     assert r["commit"] == first
 
+    # Branch checkout + ff-only re-pull
+    r2 = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "branch_test"}))
+    assert r2["ok"] is True and r2["commit"] == second
+    r3 = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": "branch_test"}))
+    assert r3["ok"] is True and any("pull --ff-only origin" in c for c in r3["commands"])
+
 
 def test_pull_refuses_checkout_of_another_remote(tmp_path, monkeypatch):
-    hermes, _cwd = _hermes(tmp_path, monkeypatch)
+    _hermes(tmp_path, monkeypatch)
     bare, *_ = _bare_repo(tmp_path)
     _use_local_remote(monkeypatch, bare)
     assert json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))["ok"] is True
@@ -424,7 +656,7 @@ def test_pull_refuses_checkout_of_another_remote(tmp_path, monkeypatch):
 def test_bad_refs_rejected(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
-    for bad in ["-b", "--upload-pack=x", "a/../b", "..", "a//b", "main.lock", "x@{1}", "a b", "/abs", "a;rm"]:
+    for bad in ["-b", "--upload-pack=x", "a/../b", "..", "a//b", "main.lock", "x@{1}", "a b", "/abs", "a;rm", "a" * 300, True, 123]:
         r = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "ref": bad}))
         assert r["ok"] is False and r["error"]["code"] == "bad_argument", bad
 
@@ -438,17 +670,19 @@ def test_git_env_is_minimal_and_hooks_disabled(tmp_path, monkeypatch):
     env = captured["kwargs"]["env"]
     assert "GITHUB_TOKEN" not in env and "GIT_DIR" not in env
     assert env["GIT_TERMINAL_PROMPT"] == "0"
-    assert "core.hooksPath=/dev/null" in tools.GIT_SAFE_CONFIG
+    assert env["GIT_CONFIG_GLOBAL"] == os.devnull
+    assert f"core.hooksPath={os.devnull}" in tools.GIT_SAFE_CONFIG
+    assert "core.symlinks=false" in tools.GIT_SAFE_CONFIG
+    assert "credential.helper=" in tools.GIT_SAFE_CONFIG
     assert "protocol.file.allow=never" in tools.GIT_SAFE_CONFIG
+    assert "protocol.ssh.allow=never" in tools.GIT_SAFE_CONFIG
 
 
 def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
-    # First-party 1nc0gn30 repo: not third-party, not in NullAITech CLI pull list
     g = json.loads(tools.studio_tool({"tool_id": "ghidra-mcp-bridge"}))
     assert g["third_party"] is False and g["pull_command"] is None
-    # Synthetic third-party repo must still be flagged and refused by pull_tool
     fake_tp = {
         "id": "ext-third-party-demo",
         "name": "External Demo",
@@ -468,7 +702,7 @@ def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "_find", orig_find)
     w = json.loads(tools.studio_tool({"tool_id": "azoth-local-agent"}))
     assert w["pull_command"] == "npx @nullaitech/zoth pull azoth-local-agent"
-    assert json.loads(tools.studio_tool({"tool_id": "jwt-inspector-guard"}))["pull_command"] is None  # 1nc0gn30 repo: not in the CLI list
+    assert json.loads(tools.studio_tool({"tool_id": "jwt-inspector-guard"}))["pull_command"] is None
     m = json.loads(tools.studio_tool({"tool_id": "webmcp-protocol-inspector"}))
     assert m["monorepo"] is True and m["third_party"] is False
     s = json.loads(tools.studio_search({"query": "ghidra"}))["results"][0]
@@ -483,28 +717,106 @@ def test_pull_command_only_for_nullaitech_repos():
             assert src["source_owner"] == "NullAITech" and cmd.endswith(" " + src["source_repo"])
 
 
-def test_status_total_timeout(monkeypatch):
-    import time
+def test_status_total_timeout_and_service_filter(monkeypatch):
     monkeypatch.setattr(tools, "SERVICES", [("Slow", 1, "/"), ("Fast", 2, "/")])
     monkeypatch.setattr(tools, "STATUS_TOTAL_TIMEOUT", 0.3)
-    monkeypatch.setattr(tools, "_probe", lambda port, path: (time.sleep(2), (True, None))[1] if port == 1 else (False, None))
-    t0 = time.monotonic(); r = json.loads(tools.status({}))
-    assert time.monotonic() - t0 < 1.5
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable"})
+    monkeypatch.setattr(tools, "_probe", lambda port, path, timeout=1.5: (time.sleep(1.5), (True, None))[1] if port == 1 else (False, None))
+    t0 = time.monotonic()
+    r = json.loads(tools.status({}))
+    assert time.monotonic() - t0 < 1.2
     assert r["services"][0].get("timed_out") is True and r["services"][1]["up"] is False
 
+    # include_gateway=False and service filter by port / catalog tool_id
+    r_filt = json.loads(tools.status({"service": "Fast", "include_gateway": False}))
+    assert r_filt["ok"] is True
+    assert r_filt["hermes_gateway"] is None
+    assert len(r_filt["services"]) == 1 and r_filt["services"][0]["name"] == "Fast"
 
-def test_check_live_refuses_cross_host_and_downgrade_redirects():
+    r_cat = json.loads(tools.status({"service": "zoth-autobot", "include_gateway": False}))
+    assert r_cat["ok"] is True and r_cat["services"][0]["port"] == 8192
+
+    assert json.loads(tools.status({"service": "nonexistent_svc_xyz"}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.status({"include_gateway": "yes"}))["error"]["code"] == "bad_argument"
+
+
+def test_status_ollama_models_and_64kb_cap(monkeypatch):
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/api/tags":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps({"models": [{"name": "qwen2.5:7b"}, "bad", {"name": "llama3:8b"}]}).encode())
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"big":"' + b"x" * (128 * 1024) + b'"}')
+
+        def log_message(self, *a):
+            pass
+
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable"})
+    with _http_server(H) as port:
+        monkeypatch.setattr(tools, "SERVICES", [("Ollama", port, "/api/tags")])
+        r = json.loads(tools.status({}))
+        assert r["services"][0]["models"] == ["qwen2.5:7b", "llama3:8b"]
+
+        up, body = tools._probe(port, "/huge")
+        assert up is True and body is None
+
+
+def test_check_live_refuses_cross_host_and_downgrade_redirects_and_live_http(monkeypatch):
     import urllib.request as ur
+
     h = tools._SameHostRedirect()
     req = ur.Request("https://zoth.nullai.tech/tools/x/")
-    for bad_target in ("https://evil.example/", "http://zoth.nullai.tech/tools/x/"):
-        try:
+    for bad_target in (
+        "https://evil.example/",
+        "http://zoth.nullai.tech/tools/x/",
+        "//evil.example/x",
+        "https://zoth.nullai.tech:8443/x",
+        "https://zoth.nullai.tech@evil.example/x",
+    ):
+        with pytest.raises(tools.urllib.error.URLError):
             h.redirect_request(req, None, 302, "Found", {}, bad_target)
-            assert False, f"should refuse {bad_target}"
-        except tools.urllib.error.URLError:
-            pass
     assert h.redirect_request(req, None, 302, "Found", {}, "https://zoth.nullai.tech/tools/x") is not None
     assert h.redirect_request(req, None, 302, "Found", {}, "/tools/x") is not None
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/tools/ok/":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"<title>OK</title>")
+            elif self.path == "/tools/missing/":
+                self.send_response(404)
+                self.end_headers()
+            else:
+                self.send_response(302)
+                self.send_header("Location", "https://evil.example/")
+                self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    with _http_server(H) as port:
+        monkeypatch.setattr(tools, "STUDIO_BASE", f"http://127.0.0.1:{port}")
+        for slug, expected in (("ok", 200), ("missing", 404)):
+            monkeypatch.setattr(tools, "_find", lambda _id, s=slug: {
+                "id": s, "name": s, "category": "Test", "description": "T",
+                "version": "1.0.0", "github": "", "published": False,
+                "studio_url": f"http://127.0.0.1:{port}/tools/{s}/",
+            })
+            res = json.loads(tools.studio_tool({"tool_id": slug, "check_live": True}))
+            assert res["live_status"] == expected
+
+        monkeypatch.setattr(tools, "_find", lambda _id: {
+            "id": "evil", "name": "evil", "category": "Test", "description": "T",
+            "version": "1.0.0", "github": "", "published": False,
+            "studio_url": f"http://127.0.0.1:{port}/tools/redir/",
+        })
+        res_redir = json.loads(tools.studio_tool({"tool_id": "evil", "check_live": True}))
+        assert str(res_redir["live_status"]).startswith("unreachable:")
 
 
 def test_check_live_refuses_tampered_studio_url(monkeypatch):
@@ -523,27 +835,52 @@ def test_check_live_refuses_tampered_studio_url(monkeypatch):
     assert r["live_status"].startswith("refused:")
 
 
-def test_z12_catalog_cache_invalidation(tmp_path, monkeypatch):
+def test_z12_catalog_cache_invalidation_corrupt_and_concurrency(tmp_path, monkeypatch):
     test_catalog = tmp_path / "studio_tools.json"
-    test_catalog.write_text(json.dumps([{"id": "t1", "name": "Tool 1", "category": "Test", "description": "D1", "published": True, "github": "https://github.com/1/t1", "studio_url": "https://zoth.nullai.tech/tools/t1/", "version": "1.0.0"}]))
+    t1 = [{"id": "t1", "name": "Tool 1", "category": "Test", "description": "D1", "published": True, "github": "https://github.com/1nc0gn30/t1", "studio_url": "https://zoth.nullai.tech/tools/t1/", "version": "1.0.0"}]
+    test_catalog.write_text(json.dumps(t1), encoding="utf-8")
     monkeypatch.setattr(tools, "_CATALOG_PATH", test_catalog)
     monkeypatch.setattr(tools, "_catalog", None)
+    monkeypatch.setattr(tools, "_catalog_mtime", 0)
+    monkeypatch.setattr(tools, "_catalog_sig", None)
 
-    # First load
-    t = tools._tools()
-    assert len(t) == 1 and t[0]["id"] == "t1"
+    assert len(tools._tools()) == 1
 
-    # Modify catalog file
-    test_catalog.write_text(json.dumps([
-        {"id": "t1", "name": "Tool 1", "category": "Test", "description": "D1", "published": True, "github": "https://github.com/1/t1", "studio_url": "https://zoth.nullai.tech/tools/t1/", "version": "1.0.0"},
-        {"id": "t2", "name": "Tool 2", "category": "Test", "description": "D2", "published": True, "github": "https://github.com/1/t2", "studio_url": "https://zoth.nullai.tech/tools/t2/", "version": "1.0.0"}
-    ]))
-    # Touch mtime to ensure change
+    t2 = t1 + [{"id": "t2", "name": "Tool 2", "category": "Test", "description": "D2", "published": True, "github": "https://github.com/1nc0gn30/t2", "studio_url": "https://zoth.nullai.tech/tools/t2/", "version": "1.0.0"}]
+    test_catalog.write_text(json.dumps(t2), encoding="utf-8")
     os.utime(test_catalog, (test_catalog.stat().st_atime + 10, test_catalog.stat().st_mtime + 10))
+    assert len(tools._tools()) == 2
 
-    # Next call should reload automatically without restarting process
-    t2 = tools._tools()
-    assert len(t2) == 2
+    # Concurrent reload stress
+    errors = []
+    barrier = threading.Barrier(8)
+
+    def _worker():
+        try:
+            barrier.wait()
+            for _ in range(25):
+                rows = tools._tools()
+                assert isinstance(rows, list) and len(rows) >= 1
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_worker) for _ in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert errors == []
+
+    # Corrupt JSON returns catalog_unavailable across search, tool, and pull without poisoning cache on recovery
+    test_catalog.write_text("{corrupt", encoding="utf-8")
+    os.utime(test_catalog, (test_catalog.stat().st_atime + 20, test_catalog.stat().st_mtime + 20))
+    assert json.loads(tools.studio_search({}))["error"]["code"] == "catalog_unavailable"
+    assert json.loads(tools.studio_tool({"tool_id": "t1"}))["error"]["code"] == "catalog_unavailable"
+    assert json.loads(tools.pull_tool({"tool_id": "t1"}))["error"]["code"] == "catalog_unavailable"
+
+    test_catalog.write_text(json.dumps(t2), encoding="utf-8")
+    os.utime(test_catalog, (test_catalog.stat().st_atime + 30, test_catalog.stat().st_mtime + 30))
+    assert json.loads(tools.studio_search({}))["count"] == 2
 
 
 def test_bundled_catalog_has_no_personal_data():
@@ -557,11 +894,11 @@ def test_bundled_catalog_has_no_personal_data():
     assert all(r["studio_url"].startswith("https://zoth.nullai.tech/tools/") for r in rows)
 
 
-def test_catalog_85_tool_integrity():
+def test_catalog_integrity():
     rows = json.loads((ROOT / "data" / "studio_tools.json").read_text(encoding="utf-8"))
-    assert len(rows) == 86
+    assert len(rows) == 87
     by_id = {r["id"]: r for r in rows}
-    assert len(by_id) == 86
+    assert len(by_id) == 87
 
     valid_exec_types = {"browser", "local_cli", "local-daemon", "webgpu", "hybrid"}
     for r in rows:
@@ -572,35 +909,37 @@ def test_catalog_85_tool_integrity():
         assert isinstance(r["published"], bool)
         assert r["studio_url"] == f"https://zoth.nullai.tech/tools/{r['id']}/"
 
-    # Explicitly assert newest 2 tools (84 & 85) are synced accurately
-    assert "zoth-bot-os" in by_id
     assert by_id["zoth-bot-os"]["local_port"] == 8190
     assert by_id["zoth-bot-os"]["execution_type"] == "local_cli"
     assert by_id["zoth-bot-os"]["category"] == "Swarm & Core"
 
-    assert "zoth-comfy-foundry" in by_id
     assert by_id["zoth-comfy-foundry"]["execution_type"] == "local_cli"
     assert by_id["zoth-comfy-foundry"]["category"] == "Media & 3D"
 
+    assert by_id["zoth-autobot"]["local_port"] == 8192
+    assert by_id["zoth-autobot"]["execution_type"] == "local_cli"
+    assert by_id["zoth-autobot"]["category"] == "Swarm & Core"
+    assert by_id["zoth-autobot"]["published"] is True
+
 
 def test_studio_search_execution_type_and_none_args():
+    catalog = tools._tools()
+    expected_cli = sum(1 for t in catalog if t["execution_type"] == "local_cli")
     r_cli = json.loads(tools.studio_search({"execution_type": "local_cli", "limit": 100}))
     assert r_cli["ok"] is True
-    assert r_cli["count"] == 30
+    assert r_cli["count"] == expected_cli
     assert all(item["execution_type"] == "local_cli" for item in r_cli["results"])
     cli_ids = {item["id"] for item in r_cli["results"]}
-    assert "zoth-bot-os" in cli_ids and "zoth-comfy-foundry" in cli_ids
+    assert {"zoth-bot-os", "zoth-comfy-foundry", "zoth-autobot"} <= cli_ids
 
     r_bad = json.loads(tools.studio_search({"execution_type": "quantum"}))
     assert r_bad["ok"] is False and r_bad["error"]["code"] == "bad_argument"
 
-    # Defensive handling of non-dict args
     r_none = json.loads(tools.studio_search(None))
-    assert r_none["ok"] is True and r_none["count"] == 86
+    assert r_none["ok"] is True and r_none["count"] == len(catalog)
 
 
 def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
-    # Regression guard: default route must be /api/broadcast, never /api/agents/message
     assert tools.BRIDGE_BROADCAST_URL == "http://127.0.0.1:8102/api/broadcast"
     assert "/api/agents/message" not in (ROOT / "tools.py").read_text(encoding="utf-8")
     monkeypatch.delenv("ZOTH_BRIDGE_URL", raising=False)
@@ -613,16 +952,6 @@ def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             received["path"] = self.path
             received["payload"] = payload
-            if self.path != "/api/broadcast":
-                self.send_response(404)
-                self.end_headers()
-                self.wfile.write(b'{"error":"not found"}')
-                return
-            if not payload.get("content"):
-                self.send_response(400)
-                self.end_headers()
-                self.wfile.write(b'{"error":"Message \'content\' is required for broadcast"}')
-                return
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -634,10 +963,7 @@ def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
         def log_message(self, *a):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), H)
-    port = srv.server_port
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
+    with _http_server(H) as port:
         monkeypatch.setattr(tools, "BRIDGE_BROADCAST_URL", f"http://127.0.0.1:{port}/api/broadcast")
         r = json.loads(tools.bridge_post({
             "body": "hello swarm",
@@ -645,10 +971,9 @@ def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
             "recipient": "all",
             "topic": "route-check",
         }))
-    finally:
-        srv.shutdown()
 
     assert r["ok"] is True
+    assert r["status"] == 200
     assert received["path"] == "/api/broadcast"
     assert received["payload"] == {
         "content": "hello swarm",
@@ -659,47 +984,54 @@ def test_bridge_post_targets_broadcast_route_and_payload(monkeypatch):
         },
     }
     assert r["bridge_response"]["status"] == "ok"
-    assert r["bridge_response"]["broadcast"]["content"] == "hello swarm"
 
-    # Empty body rejected locally before any HTTP request
-    bad = json.loads(tools.bridge_post({"body": "   "}))
-    assert bad["ok"] is False
-    assert bad["error"]["code"] == "bad_argument"
+    # Empty, oversized, and control-char inputs rejected cleanly
+    assert json.loads(tools.bridge_post({"body": "   "}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.bridge_post({"body": "x" * (65 * 1024)}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.bridge_post({"body": "ok", "topic": "bad\nline"}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.bridge_post({"body": "ok", "sender": "a" * 200}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.bridge_post({"body": "bad\x00nul"}))["error"]["code"] == "bad_argument"
 
 
-def test_bridge_post_loopback_guard_and_error_handling(monkeypatch):
-    # SSRF guard: refuse non-loopback ZOTH_BRIDGE_URL values
+def test_bridge_post_loopback_guard_config_precedence_and_errors(monkeypatch):
     for bad_url in (
         "http://169.254.169.254/latest/meta-data/",
         "https://evil.example/api/broadcast",
         "file:///etc/passwd",
         "http://10.0.0.1:8102/api/broadcast",
+        "http://evil.com@127.0.0.1:8102/api/broadcast",
+        "http://127.0.0.1:99999/api/broadcast",
+        "http://127.0.0.1:8102/api/broadcast\r\nX-Inject: 1",
+        "http://127.0.0.1.evil.com/api/broadcast",
     ):
         monkeypatch.setenv("ZOTH_BRIDGE_URL", bad_url)
         r = json.loads(tools.bridge_post({"body": "ping"}))
         assert r["ok"] is False and r["error"]["code"] == "bad_argument", bad_url
 
-    # HTTP 500 error handled cleanly
+    monkeypatch.delenv("ZOTH_BRIDGE_URL", raising=False)
+
+    # Plugin config_schema override via ctx.get_config()
     class ErrHandler(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
             self.send_response(500)
             self.end_headers()
-            self.wfile.write(b"bridge boom")
+            self.wfile.write(b"bridge boom /home/alice/secret")
+
         def log_message(self, *a):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), ErrHandler)
-    port = srv.server_port
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
-        monkeypatch.setenv("ZOTH_BRIDGE_URL", f"http://localhost:{port}/api/broadcast")
-        r = json.loads(tools.bridge_post({"body": "ping"}))
-    finally:
-        srv.shutdown()
+    with _http_server(ErrHandler) as port:
+        ctx = Ctx(settings={"bridge_url": f"http://localhost:{port}/api/broadcast"})
+        tools.bind_context(ctx)
+        try:
+            r = json.loads(tools.bridge_post({"body": "ping"}))
+        finally:
+            tools.bind_context(None)
     assert r["ok"] is False
     assert r["error"]["code"] == "bridge_unreachable"
     assert r["error"]["status"] == 500
+    assert "/home/alice" not in r["error"]["detail"]
 
 
 def test_probe_refuses_redirects_and_ignores_proxy(monkeypatch):
@@ -708,20 +1040,17 @@ def test_probe_refuses_redirects_and_ignores_proxy(monkeypatch):
             self.send_response(302)
             self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
             self.end_headers()
+
         def log_message(self, *a):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), RedirectHandler)
-    port = srv.server_port
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    try:
+    with _http_server(RedirectHandler) as port:
         monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
-        up, body = tools._probe(port, "/health")
-    finally:
-        srv.shutdown()
-    # Port accepted TCP (up=True), redirect refused so body is None
+        res = tools._probe(port, "/health")
+        up, body = res
     assert up is True
     assert body is None
+    assert res.probe_error == "redirect_refused"
 
 
 def test_ecosystem_targets_and_growth_directories_dynamic_paths(tmp_path, monkeypatch):
@@ -731,26 +1060,45 @@ def test_ecosystem_targets_and_growth_directories_dynamic_paths(tmp_path, monkey
     (pub / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
     (pub / "sitemap.xml").write_text("<urlset/>", encoding="utf-8")
     hub = tmp_path / "growth-hub"
+    (hub / "submissions").mkdir(parents=True)
+    (hub / "submissions" / "awesome_lists_prs.md").write_text("# PRs\n", encoding="utf-8")
+    woz = tmp_path / "woz"
+    woz.mkdir()
+    (woz / "llms.txt").write_text("# llms\n", encoding="utf-8")
+
     monkeypatch.setenv("ZOTH_WORKSPACE_ROOT", str(ws))
     monkeypatch.setenv("ZOTH_GROWTH_HUB_DIR", str(hub))
+    monkeypatch.setenv("ZOTH_WORLD_DIR", str(woz))
 
     eco = json.loads(tools.ecosystem_targets({"product": "zoth-studio"}))
     assert eco["ok"] is True and eco["count"] == 1
     p = eco["products"][0]
     assert p["id"] == "zoth-studio"
-    assert "85" in p["name"]
+    assert str(len(tools._tools())) in p["name"]
     assert p["public_dir"] == str(pub)
     assert p["seo_health"] == {"robots_txt": True, "sitemap_xml": True, "llms_txt": False}
     assert p["existing_workspace_paths"] == [str(ws / "zoth-studio-v2")]
 
+    # Exact-id match prevents 'zothos' colliding with 'zothos-lite'
+    eco_os = json.loads(tools.ecosystem_targets({"product": "zothos"}))
+    assert eco_os["count"] == 1 and eco_os["products"][0]["id"] == "zothos"
+
+    # 1nc0gn30 uses ZOTH_WORLD_DIR
+    eco_w = json.loads(tools.ecosystem_targets({"product": "1nc0gn30"}))
+    assert eco_w["count"] == 1 and eco_w["products"][0]["seo_health"]["llms_txt"] is True
+
     eco_all = json.loads(tools.ecosystem_targets({}))
-    assert eco_all["ok"] is True and eco_all["count"] == 6
+    assert eco_all["ok"] is True and eco_all["count"] == len(tools.ECOSYSTEM_PRODUCTS)
 
     g = json.loads(tools.growth_directories({"channel_type": "awesome-list"}))
-    assert g["ok"] is True and g["count"] == 4
+    assert g["ok"] is True
+    assert g["count"] == sum(1 for c in tools.GROWTH_CHANNELS if c["type"] == "awesome-list")
     assert g["hub_dir"] == str(hub)
-    assert all(c["type"] == "awesome-list" for c in g["channels"])
-    assert all(c["pack"].startswith(str(hub)) for c in g["channels"])
+    assert all(c["type"] == "awesome-list" and c["pack_exists"] is True for c in g["channels"])
+
+    # Invalid channel_type rejected with bad_argument
+    g_bad = json.loads(tools.growth_directories({"channel_type": "podcast"}))
+    assert g_bad["ok"] is False and g_bad["error"]["code"] == "bad_argument"
 
 
 def test_repo_has_no_hardcoded_personal_paths_or_secrets():
@@ -759,6 +1107,7 @@ def test_repo_has_no_hardcoded_personal_paths_or_secrets():
         ROOT / "tools.py",
         ROOT / "schemas.py",
         ROOT / "plugin.yaml",
+        ROOT / "pyproject.toml",
         ROOT / "server.json",
         ROOT / "glama.json",
         ROOT / "README.md",
@@ -768,7 +1117,7 @@ def test_repo_has_no_hardcoded_personal_paths_or_secrets():
         ROOT / "bin" / "hermes-gateway",
         ROOT / ".github" / "workflows" / "ci.yml",
     ]
-    personal_path_re = re.compile(r"/home/[a-zA-Z0-9._-]+|/Users/[a-zA-Z0-9._-]+")
+    personal_path_re = re.compile(r"/home/(?!ci-leak-test\b)[a-zA-Z0-9._-]+|/Users/[a-zA-Z0-9._-]+|[A-Za-z]:[/\\]Users[/\\][a-zA-Z0-9._-]+")
     secret_re = re.compile(r"ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[bp]-[A-Za-z0-9-]+")
     for path in checked_files:
         text = path.read_text(encoding="utf-8")
@@ -783,15 +1132,34 @@ def test_hermes_gateway_port_parser_and_redaction():
     )
     assert tools._parse_hermes_loopback_port(ss_out, pid=1525) == 51234
     assert tools._parse_hermes_loopback_port(ss_out, pid=None) == 51234
+    # PID prefix collision must NOT match pid=15 against pid=1525
+    assert tools._parse_hermes_loopback_port(ss_out, pid=15) is None
     assert tools._parse_hermes_loopback_port('LISTEN 0 128 0.0.0.0:51234 0.0.0.0:* users:(("hermes",pid=1525,fd=5))', pid=1525) is None
+    assert tools._parse_hermes_loopback_port('LISTEN 0 128 0.0.0.0:59999 127.0.0.1:51234 users:(("hermes",pid=1525,fd=5))', pid=1525) is None
 
     synth_bearer = "Bearer " + "-".join(["sk", "dummy", "1234567890abcdef"])
     redacted = tools._redact_hermes_value({
         "path": "/home/operator/.hermes/config.yaml",
+        "win_path": r"C:\Users\operator\.hermes\state.db",
         "token": synth_bearer,
+        "api_key": "opaque-secret-value",
+        "auth_required": True,
     })
     assert redacted["path"] == "~/.hermes/config.yaml"
-    assert "1234567890abcdef" not in redacted["token"]
+    assert "operator" not in redacted["win_path"]
+    assert redacted["token"] == "[REDACTED]"
+    assert redacted["api_key"] == "[REDACTED]"
+    assert redacted["auth_required"] is True
+
+    # Host ctx.redact_text hook is invoked when bound
+    called = []
+    ctx = Ctx(redactor=lambda s, force=False: (called.append(force), s.replace("CUSTOM_SECRET", "[HOST_REDACTED]"))[1])
+    tools.bind_context(ctx)
+    try:
+        assert tools._redact_hermes_value("val=CUSTOM_SECRET") == "val=[HOST_REDACTED]"
+        assert called == [True]
+    finally:
+        tools.bind_context(None)
 
 
 def test_status_includes_hermes_gateway_live(monkeypatch):
@@ -815,7 +1183,9 @@ def test_status_includes_hermes_gateway_live(monkeypatch):
     assert res["hint"] is None
 
 
-def test_hermes_gateway_probe_offline_fallback(monkeypatch):
+def test_hermes_gateway_probe_offline_fallback(tmp_path, monkeypatch):
+    _hermes(tmp_path, monkeypatch)
+
     class _FailProc:
         returncode = 1
         stdout = ""
@@ -825,5 +1195,17 @@ def test_hermes_gateway_probe_offline_fallback(monkeypatch):
     assert gw_off["unit"] == "hermes-gateway.service"
     assert gw_off["port"] is None
     assert gw_off["up"] is False
+    assert gw_off["socket_exists"] is False
     assert "/home/" not in json.dumps(gw_off)
 
+
+def test_slash_command_read_only_routes(monkeypatch):
+    monkeypatch.setattr(tools, "SERVICES", [])
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable", "port": None})
+    assert "/zoth status" in tools.slash_command("help")
+    assert "ZOTHOS loopback status" in tools.slash_command("status")
+    assert "regex-droid-builder" in tools.slash_command("search regex")
+    assert "zoth.nullai.tech/tools/zoth-autobot/" in tools.slash_command("tool zoth-autobot")
+    assert "zoth-studio" in tools.slash_command("ecosystem")
+    assert "awesome-list" in tools.slash_command("growth awesome-list")
+    assert "Unknown /zoth subcommand" in tools.slash_command("bogus")

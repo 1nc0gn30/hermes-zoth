@@ -1,7 +1,18 @@
 name: zoth
-version: 1.3.0
-description: 85-tool Zoth Studio catalog, ZOTHOS loopback services, Sovereign Agent Bridge (:8102) bus, and NullAI Ecosystem Hub for Hermes Agent
+version: 1.4.0
+manifest_version: 2
+api_version: 1
+description: 87-tool Zoth Studio catalog, ZOTHOS loopback services, Sovereign Agent Bridge (:8102) bus, and NullAI Ecosystem Hub for Hermes Agent
 author: 1nc0gn30 (Zoth Studio)
+license: MIT
+homepage: https://github.com/1nc0gn30/hermes-zoth
+tags:
+  - zoth
+  - zoth-studio
+  - zothos
+  - developer-tools
+  - security
+  - local-first
 requires_hermes: ">=0.21.5"
 provides_tools:
   - zoth_studio_search
@@ -12,3 +23,42 @@ provides_tools:
   - zoth_ecosystem_targets
   - zoth_growth_directories
 provides_hooks: []
+requires_env: []
+optional_env:
+  - ZOTH_BRIDGE_URL
+  - ZOTH_WORKSPACE_ROOT
+  - ZOTH_GROWTH_HUB_DIR
+  - ZOTH_WORLD_DIR
+  - ZOTH_STATUS_TIMEOUT_S
+  - HERMES_PROFILE
+config_schema:
+  bridge_url:
+    type: str
+    label: "Sovereign Agent Bridge URL"
+    default: "http://127.0.0.1:8102/api/broadcast"
+    description: "Loopback broadcast URL for zoth_bridge_post (127.0.0.1, localhost, or ::1 only; overridden by ZOTH_BRIDGE_URL)."
+    required: false
+  workspace_root:
+    type: str
+    label: "Workspace root"
+    default: "~/NullAITech"
+    description: "Local Zoth/NullAI repositories root for zoth_ecosystem_targets (overridden by ZOTH_WORKSPACE_ROOT)."
+    required: false
+  growth_hub_dir:
+    type: str
+    label: "Growth hub directory"
+    default: ""
+    description: "Submission-pack directory for zoth_growth_directories (empty defaults to <workspace_root>/growth-distribution; overridden by ZOTH_GROWTH_HUB_DIR)."
+    required: false
+  world_dir:
+    type: str
+    label: "World of Zoth directory"
+    default: "~/Desktop/world-of-zoth"
+    description: "Local checkout path for the 1nc0gn30 / World of Zoth ecosystem target (overridden by ZOTH_WORLD_DIR)."
+    required: false
+  status_timeout_s:
+    type: float
+    label: "Status probe timeout (seconds)"
+    default: 4.0
+    description: "Total wall-clock budget in seconds for parallel zoth_status probes (0.1-60.0; overridden by ZOTH_STATUS_TIMEOUT_S)."
+    required: false

@@ -9,6 +9,7 @@ or mutates a running gateway daemon during status/health/port/list/doctor checks
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -16,80 +17,163 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 UNIT_NAME = "hermes-gateway.service"
 STATE_DB_WARN_BYTES = 1024 * 1024 * 1024  # 1 GiB
 MEMORY_HIGH_BYTES = 3 * 1024 * 1024 * 1024  # 3 GiB
-MEMORY_MAX_BYTES = 4 * 1024 * 1024 * 1024  # 4 GiB
+PROBE_MAX_BYTES = 64 * 1024
+GATEWAY_STATE_MAX_BYTES = 256 * 1024
 
-_HOME_PATH_RE = re.compile(r"(?:file://)?/(?:home|Users)/[A-Za-z0-9._-]+(?=/|\b)")
+_POSIX_HOME_RE = re.compile(r"(?:file://(?:localhost)?)?/(?:var/)?(?:home|Users|media)/[A-Za-z0-9._-]+(?=/|$|[\s\"',:;)\]}])")
+_WIN_HOME_RE = re.compile(r"(?:file:///)?[A-Za-z]:[/\\]{1,2}Users[/\\]{1,2}[^/\\\"\'\s,:;)\]}]+")
 _SECRET_PATTERNS = (
-    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}\b"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
-    re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+PRIVATE KEY-----"),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}"),
+    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{12,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}"),
+    re.compile(r"\b(?:hf|gsk|npm)_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"(?i)\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}"),
+    re.compile(r"(?i)(https?://)[^/\s:@]+:[^/\s@]+@"),
 )
-_SECRET_KEY_NAMES = frozenset({"token", "secret", "api_key", "apikey", "password", "authorization", "private_key", "env"})
+_SAFE_TELEMETRY_KEYS = frozenset({
+    "auth_required", "max_tokens", "token_count", "total_tokens",
+    "prompt_tokens", "completion_tokens", "input_tokens", "output_tokens",
+})
+_SECRET_KEY_TOKENS = frozenset({
+    "token", "secret", "password", "passwd", "passphrase", "apikey",
+    "authorization", "credential", "credentials", "cookie", "env", "bearer",
+})
+_ENDPOINT_RE = re.compile(r"^/[A-Za-z0-9._/-]*\Z")
+_SUBCMD_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}\Z")
+_READONLY_BLOCKED_FLAGS = frozenset({"--fix", "--apply", "--repair", "--delete", "--reset", "--force", "--yes"})
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse all HTTP redirects on loopback requests to prevent SSRF."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.URLError("refusing redirect on loopback request")
+
+
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
 
 def _hermes_home() -> Path:
     raw = os.environ.get("HERMES_HOME", "").strip()
     if raw:
         return Path(os.path.expanduser(os.path.expandvars(raw)))
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA", "").strip()
+        base = Path(local) if local else Path.home() / "AppData" / "Local"
+        return base / "hermes"
     return Path.home() / ".hermes"
 
 
+def _is_secret_key(key: Any) -> bool:
+    if not isinstance(key, str):
+        return False
+    norm = re.sub(r"[^a-z0-9]+", "_", key.strip().lower()).strip("_")
+    if not norm or norm in _SAFE_TELEMETRY_KEYS:
+        return False
+    if norm in _SECRET_KEY_TOKENS or norm in {"api_key", "private_key", "set_cookie", "x_api_key"}:
+        return True
+    parts = norm.split("_")
+    if parts[-1] in {"token", "secret", "password", "passwd", "passphrase", "key", "cookie", "credentials"}:
+        if parts[-1] == "key" and norm not in {"api_key", "private_key", "secret_key", "access_key", "signing_key", "master_key", "encryption_key"}:
+            return any(p in {"api", "private", "secret", "auth", "access", "signing", "master", "encrypt"} for p in parts[:-1])
+        return True
+    return False
+
+
 def redact_text(value: str) -> str:
-    text = _HOME_PATH_RE.sub("~", value)
+    text = value
+    try:
+        home_str = str(Path.home())
+        if len(home_str) > 1 and home_str in text:
+            text = text.replace(home_str, "~")
+    except Exception:  # noqa: BLE001
+        pass
+    text = _POSIX_HOME_RE.sub("~", text)
+    text = _WIN_HOME_RE.sub("~", text)
     for pat in _SECRET_PATTERNS:
-        text = pat.sub("[REDACTED]", text)
+        if pat.groups:
+            text = pat.sub(r"\1[REDACTED]@", text)
+        else:
+            text = pat.sub("[REDACTED]", text)
     return text
 
 
-def redact_obj(value: Any) -> Any:
+def redact_obj(value: Any, _depth: int = 0) -> Any:
+    if _depth > 32:
+        return "[TRUNCATED]"
     if isinstance(value, str):
         return redact_text(value)
     if isinstance(value, list):
-        return [redact_obj(v) for v in value]
+        return [redact_obj(v, _depth + 1) for v in value]
+    if isinstance(value, tuple):
+        return [redact_obj(v, _depth + 1) for v in value]
     if isinstance(value, dict):
-        out: dict[str, Any] = {}
+        out: dict[Any, Any] = {}
         for k, v in value.items():
-            kl = str(k).lower()
-            if kl in _SECRET_KEY_NAMES:
-                out[k] = "[REDACTED]"
+            rk = redact_text(k) if isinstance(k, str) else k
+            if _is_secret_key(k):
+                out[rk] = "[REDACTED]"
             else:
-                out[k] = redact_obj(v)
+                out[rk] = redact_obj(v, _depth + 1)
         return out
     return value
 
 
+def _same_file(p1: Path, p2: Path) -> bool:
+    try:
+        return p1.resolve() == p2.resolve()
+    except OSError:
+        return False
+
+
 def resolve_hermes_binary() -> list[str] | None:
+    self_path = Path(__file__)
+    hdir = _hermes_home()
     home = Path.home()
-    candidates: list[list[str]] = [
-        [str(home / ".hermes" / "hermes-agent" / ".hermes" / "bin" / "hermes")],
-        [
-            str(home / ".hermes" / "hermes-agent" / "venv" / "bin" / "python"),
-            str(home / ".hermes" / "hermes-agent" / "hermes"),
-        ],
-        ["/opt/zothos-ai-env/bin/hermes"],
-        [str(home / ".local" / "bin" / "hermes")],
-        ["/opt/hermes-agent/venv/bin/hermes"],
-    ]
+    env_bin = os.environ.get("HERMES_BIN", "").strip()
+    candidates: list[list[str]] = []
+    if env_bin:
+        candidates.append([env_bin])
+    if sys.platform == "win32":
+        candidates.extend([
+            [str(hdir / "hermes-agent" / "venv" / "Scripts" / "hermes.exe")],
+            [str(hdir / "hermes-agent" / "venv" / "Scripts" / "python.exe"), str(hdir / "hermes-agent" / "hermes")],
+        ])
+    else:
+        candidates.extend([
+            [str(hdir / "hermes-agent" / ".hermes" / "bin" / "hermes")],
+            [str(hdir / "hermes-agent" / "venv" / "bin" / "hermes")],
+            [str(hdir / "hermes-agent" / "venv" / "bin" / "python"), str(hdir / "hermes-agent" / "hermes")],
+            ["/opt/zothos-ai-env/bin/hermes"],
+            [str(home / ".local" / "bin" / "hermes")],
+            ["/opt/hermes-agent/venv/bin/hermes"],
+        ])
     for cmd in candidates:
         exe = Path(cmd[0])
-        if exe.is_file() and os.access(exe, os.X_OK):
+        if _same_file(exe, self_path):
+            continue
+        if exe.is_file() and (sys.platform == "win32" or os.access(exe, os.X_OK)):
             if len(cmd) == 1 or Path(cmd[1]).is_file():
                 return cmd
     found = shutil.which("hermes")
-    if found and Path(found).resolve() != Path(__file__).resolve():
+    if found and not _same_file(Path(found), self_path):
         return [found]
     return None
 
@@ -100,6 +184,9 @@ def _run_readonly(cmd: list[str], timeout: float = 2.0) -> tuple[int, str]:
             cmd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
         )
@@ -109,6 +196,30 @@ def _run_readonly(cmd: list[str], timeout: float = 2.0) -> tuple[int, str]:
 
 
 def read_systemd_unit() -> dict[str, Any]:
+    offline: dict[str, Any] = {
+        "available": False,
+        "unit": UNIT_NAME,
+        "active": False,
+        "activeState": "unavailable" if sys.platform.startswith("linux") else "unsupported_platform",
+        "subState": "unknown",
+        "unitFileState": "unknown",
+        "pid": None,
+        "tasks": None,
+        "startedAt": None,
+        "memoryCurrentBytes": None,
+        "memoryPeakBytes": None,
+        "memoryCurrentMb": None,
+        "memoryPeakMb": None,
+        "fragmentPath": "",
+        "hardening": {
+            "noNewPrivileges": False,
+            "privateTmp": False,
+            "umask": "",
+            "memoryMax": "",
+        },
+    }
+    if not sys.platform.startswith("linux") or not shutil.which("systemctl"):
+        return offline
     props = (
         "Id,ActiveState,SubState,UnitFileState,MainPID,TasksCurrent,"
         "MemoryCurrent,MemoryPeak,ExecMainStartTimestamp,FragmentPath,"
@@ -116,7 +227,7 @@ def read_systemd_unit() -> dict[str, Any]:
     )
     rc, out = _run_readonly(["systemctl", "--user", "show", UNIT_NAME, "-p", props, "--no-pager"], timeout=2.0)
     if rc != 0 or not out.strip():
-        return {"available": False, "unit": UNIT_NAME, "active": False, "activeState": "unavailable"}
+        return offline
 
     kv: dict[str, str] = {}
     for line in out.splitlines():
@@ -164,26 +275,37 @@ def read_systemd_unit() -> dict[str, Any]:
 
 
 def parse_loopback_port(ss_output: str, pid: int | None = None) -> int | None:
-    """Deterministically discover a 127.0.0.1 loopback TCP port owned by hermes/pid."""
-    pid_tag = f"pid={pid}" if pid else None
+    """Deterministically discover a 127.0.0.1 LISTEN loopback TCP port owned by hermes/pid."""
+    if not ss_output:
+        return None
+    valid_pid = pid if (isinstance(pid, int) and not isinstance(pid, bool) and pid > 0) else None
+    pid_re = re.compile(rf"(?<![0-9])pid={valid_pid}(?![0-9])") if valid_pid else None
     fallback_port: int | None = None
     for line in ss_output.splitlines():
-        if "127.0.0.1:" not in line:
+        tokens = line.strip().split()
+        if len(tokens) < 5 or "LISTEN" not in tokens[:2]:
             continue
-        m = re.search(r"\b127\.0\.0\.1:(\d{2,5})\b", line)
+        local_addr = next((tok for tok in tokens if ":" in tok and not tok.startswith("users:")), None)
+        if not local_addr:
+            continue
+        m = re.fullmatch(r"127\.0\.0\.1(?:%[A-Za-z0-9_.-]+)?:(\d{1,5})", local_addr)
         if not m:
             continue
         port = int(m.group(1))
         if not (1024 <= port <= 65535):
             continue
-        if pid_tag and pid_tag in line:
-            return port
-        if '"hermes"' in line and fallback_port is None:
+        if pid_re:
+            if pid_re.search(line):
+                return port
+            continue
+        if ('"hermes"' in line or '"hermes-gateway"' in line) and fallback_port is None:
             fallback_port = port
     return fallback_port
 
 
 def discover_loopback_port(pid: int | None = None) -> int | None:
+    if not sys.platform.startswith("linux") or not shutil.which("ss"):
+        return None
     rc, out = _run_readonly(["ss", "-tlnp"], timeout=2.0)
     if rc == 0 and out:
         port = parse_loopback_port(out, pid=pid)
@@ -193,24 +315,40 @@ def discover_loopback_port(pid: int | None = None) -> int | None:
 
 
 def probe_loopback_json(port: int, endpoint: str, timeout: float = 1.5) -> dict[str, Any] | None:
-    if not (1024 <= port <= 65535) or not endpoint.startswith("/"):
+    if (
+        not isinstance(port, int)
+        or isinstance(port, bool)
+        or not (1024 <= port <= 65535)
+        or not isinstance(endpoint, str)
+        or not _ENDPOINT_RE.fullmatch(endpoint)
+        or endpoint.startswith("//")
+        or ".." in endpoint
+    ):
         return None
+    try:
+        clamped_timeout = max(0.2, min(float(timeout), 5.0))
+    except (TypeError, ValueError):
+        clamped_timeout = 1.5
     url = f"http://127.0.0.1:{port}{endpoint}"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or parsed.port != port:
+        return None
     req = urllib.request.Request(url, headers={"Accept": "application/json", "Host": f"127.0.0.1:{port}"})
     try:
-        with opener.open(req, timeout=timeout) as resp:
-            raw = resp.read(128 * 1024).decode("utf-8", errors="replace")
+        with _LOOPBACK_OPENER.open(req, timeout=clamped_timeout) as resp:
+            if not (200 <= getattr(resp, "status", 200) < 300):
+                return None
+            raw = resp.read(PROBE_MAX_BYTES).decode("utf-8", errors="replace")
             data = json.loads(raw)
             if isinstance(data, dict):
                 return redact_obj(data)
-    except (OSError, urllib.error.URLError, ValueError):
+    except (OSError, urllib.error.URLError, http.client.HTTPException, ValueError):
         return None
     return None
 
 
 def read_safe_local_files() -> dict[str, Any]:
-    """Read strictly non-secret metadata from ~/.hermes (never reads .env/auth.json/config.yaml)."""
+    """Read strictly non-secret metadata from HERMES_HOME (never reads .env/auth.json/config.yaml)."""
     hdir = _hermes_home()
     sock = hdir / "gateway.sock"
     db = hdir / "state.db"
@@ -218,7 +356,7 @@ def read_safe_local_files() -> dict[str, Any]:
 
     state_db_bytes: int | None = None
     try:
-        if db.exists():
+        if db.exists() and not db.is_symlink():
             state_db_bytes = db.stat().st_size
     except OSError:
         pass
@@ -231,8 +369,8 @@ def read_safe_local_files() -> dict[str, Any]:
 
     platforms: dict[str, Any] = {}
     served_profiles: list[str] = []
-    if gs_path.is_file():
-        try:
+    try:
+        if gs_path.is_file() and not gs_path.is_symlink() and gs_path.stat().st_size <= GATEWAY_STATE_MAX_BYTES:
             gs = json.loads(gs_path.read_text(encoding="utf-8", errors="replace"))
             if isinstance(gs, dict):
                 raw_plats = gs.get("platforms")
@@ -247,19 +385,19 @@ def read_safe_local_files() -> dict[str, Any]:
                 raw_profs = gs.get("served_profiles")
                 if isinstance(raw_profs, list):
                     served_profiles = [str(x) for x in raw_profs if isinstance(x, str)]
-        except (OSError, ValueError):
-            pass
+    except (OSError, ValueError):
+        pass
 
-    return {
-        "hermesHome": "~/.hermes",
-        "socketPath": "~/.hermes/gateway.sock",
+    return redact_obj({
+        "hermesHome": str(hdir),
+        "socketPath": str(sock),
         "socketExists": socket_exists,
-        "stateDbPath": "~/.hermes/state.db",
+        "stateDbPath": str(db),
         "stateDbBytes": state_db_bytes,
         "stateDbGb": round(state_db_bytes / (1024**3), 2) if state_db_bytes is not None else None,
         "platforms": platforms,
         "servedProfiles": served_profiles,
-    }
+    })
 
 
 def collect_status() -> dict[str, Any]:
@@ -348,73 +486,117 @@ def print_help() -> None:
         f"""hermes-gateway {VERSION} — Portable Read-Only Telemetry & Passthrough Wrapper
 
 Usage:
-  hermes-gateway status [--json]   Inspect live hermes-gateway.service, discovered loopback port, profiles & warnings (read-only)
-  hermes-gateway health [--json]   Check redacted /api/health and systemd active state (read-only)
-  hermes-gateway port [--json]     Print dynamically discovered 127.0.0.1 loopback URL/port (read-only)
-  hermes-gateway list              Run read-only `hermes gateway list`
-  hermes-gateway doctor            Run read-only `hermes doctor`
-  hermes-gateway <subcommand>      Passthrough to `hermes gateway <subcommand>`
-  hermes-gateway --help | -h       Show this help text
+  hermes-gateway status [--json] [--strict]   Inspect live hermes-gateway.service, discovered loopback port, profiles & warnings (read-only)
+  hermes-gateway health [--json] [--strict]   Check redacted /api/health and systemd active state (read-only)
+  hermes-gateway port [--json] [--strict]     Print dynamically discovered 127.0.0.1 loopback URL/port (read-only)
+  hermes-gateway list                         Run read-only `hermes gateway list`
+  hermes-gateway doctor                       Run read-only `hermes doctor`
+  hermes-gateway <subcommand>                 Passthrough to `hermes gateway <subcommand>`
+  hermes-gateway --version | -V [--json]      Show wrapper version
+  hermes-gateway --help | -h                  Show this help text
 
 Security invariants:
   - Strictly read-only on status/health/port/list/doctor; never restarts PID or reads secrets.
   - Zero literal user home paths; all output paths are redacted to ~/.
+  - Loopback HTTP probes disable proxies and refuse all HTTP redirects.
 """
     )
 
 
+def _exec_hermes(argv: list[str]) -> int:
+    if sys.platform == "win32":
+        try:
+            return subprocess.run(argv, check=False).returncode
+        except OSError as exc:
+            sys.stderr.write(f"hermes-gateway: failed to launch hermes: {redact_text(str(exc))}\n")
+            return 126
+    try:
+        os.execvp(argv[0], argv)
+    except FileNotFoundError:
+        sys.stderr.write("hermes-gateway: hermes executable not found.\n")
+        return 127
+    except OSError as exc:
+        sys.stderr.write(f"hermes-gateway: failed to exec hermes: {redact_text(str(exc))}\n")
+        return 126
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if any("\x00" in a for a in argv):
+        sys.stderr.write("hermes-gateway: NUL bytes are not allowed in arguments.\n")
+        return 2
     if not argv or argv[0] in ("-h", "--help", "help"):
         print_help()
         return 0
 
+    if argv[0] in ("-V", "--version", "version"):
+        want_json = "--json" in argv[1:]
+        if want_json:
+            print(json.dumps({"wrapperVersion": VERSION, "unit": UNIT_NAME}, indent=2))
+        else:
+            print(f"hermes-gateway {VERSION}")
+        return 0
+
     cmd = argv[0]
     rest = argv[1:]
-    want_json = "--json" in rest
 
-    if cmd == "status":
-        data = collect_status()
-        if want_json:
-            print(json.dumps(data, indent=2))
-        else:
-            sd = data["systemd"]
-            gw = data["gateway"]
-            ls = data["listener"]
-            print(f"hermes-gateway ({UNIT_NAME})")
-            print(f"  State:      {sd.get('activeState')} ({sd.get('subState')}) | PID: {sd.get('pid')}")
-            print(f"  Listener:   {ls.get('url') or 'none'} (loopback-only, discovery={ls.get('discovery')})")
-            print(f"  Socket:     {gw.get('socketPath')} ({'present' if gw.get('socketExists') else 'missing'})")
-            print(f"  Memory:     {sd.get('memoryCurrentMb')} MiB current / {sd.get('memoryPeakMb')} MiB peak")
-            print(f"  Profiles:   {gw.get('profileCount')} ({', '.join(gw.get('profiles') or [])})")
-            print(f"  State DB:   {gw.get('stateDbGb')} GiB ({gw.get('stateDbBytes')} B)")
-            if data["warnings"]:
-                print("  Advisories:")
-                for w in data["warnings"]:
-                    print(f"    - [{w['severity'].upper()}] {w['code']}: {w['message']}")
-        return 0
+    if cmd in ("status", "port", "health"):
+        if "-h" in rest or "--help" in rest:
+            print_help()
+            return 0
+        allowed_flags = {"--json", "--strict"}
+        bad = [a for a in rest if a not in allowed_flags]
+        if bad:
+            sys.stderr.write(f"hermes-gateway {cmd}: unrecognized argument(s): {' '.join(bad)}\n")
+            return 2
+        want_json = "--json" in rest
+        strict = "--strict" in rest
 
-    if cmd == "port":
-        sd = read_systemd_unit()
-        port = discover_loopback_port(pid=sd.get("pid"))
-        payload = {
-            "ok": port is not None,
-            "host": "127.0.0.1" if port else None,
-            "port": port,
-            "url": f"http://127.0.0.1:{port}" if port else None,
-            "pid": sd.get("pid"),
-        }
-        if want_json:
-            print(json.dumps(payload, indent=2))
-        else:
-            print(payload["url"] if payload["url"] else "null")
-        return 0
+        if cmd == "status":
+            data = collect_status()
+            if want_json:
+                print(json.dumps(data, indent=2))
+            else:
+                sd = data["systemd"]
+                gw = data["gateway"]
+                ls = data["listener"]
+                cur_mb = sd.get("memoryCurrentMb")
+                peak_mb = sd.get("memoryPeakMb")
+                print(f"hermes-gateway ({UNIT_NAME})")
+                print(f"  State:      {sd.get('activeState')} ({sd.get('subState') or 'unknown'}) | PID: {sd.get('pid') or 'n/a'}")
+                print(f"  Listener:   {ls.get('url') or 'none'} (loopback-only, discovery={ls.get('discovery')})")
+                print(f"  Socket:     {gw.get('socketPath')} ({'present' if gw.get('socketExists') else 'missing'})")
+                print(f"  Memory:     {cur_mb if cur_mb is not None else 'n/a'} MiB current / {peak_mb if peak_mb is not None else 'n/a'} MiB peak")
+                print(f"  Profiles:   {gw.get('profileCount')} ({', '.join(gw.get('profiles') or [])})")
+                print(f"  State DB:   {gw.get('stateDbGb') if gw.get('stateDbGb') is not None else 'n/a'} GiB ({gw.get('stateDbBytes') if gw.get('stateDbBytes') is not None else 'n/a'} B)")
+                if data["warnings"]:
+                    print("  Advisories:")
+                    for w in data["warnings"]:
+                        print(f"    - [{w['severity'].upper()}] {w['code']}: {w['message']}")
+            return 0 if (not strict or data["ok"]) else 1
 
-    if cmd == "health":
+        if cmd == "port":
+            sd = read_systemd_unit()
+            port = discover_loopback_port(pid=sd.get("pid"))
+            payload = {
+                "ok": port is not None,
+                "host": "127.0.0.1" if port else None,
+                "port": port,
+                "url": f"http://127.0.0.1:{port}" if port else None,
+                "pid": sd.get("pid"),
+            }
+            if want_json:
+                print(json.dumps(payload, indent=2))
+            else:
+                print(payload["url"] if payload["url"] else "null")
+            return 0 if (not strict or payload["ok"]) else 1
+
         sd = read_systemd_unit()
         port = discover_loopback_port(pid=sd.get("pid"))
         health = probe_loopback_json(port, "/api/health") if port else None
+        is_ok = bool((health and health.get("ok")) or (sd.get("active") and port is None))
         payload = redact_obj({
-            "ok": bool(sd.get("active") and (health is None or health.get("ok"))),
+            "ok": is_ok,
             "systemdActive": bool(sd.get("active")),
             "activeState": sd.get("activeState"),
             "pid": sd.get("pid"),
@@ -426,7 +608,17 @@ def main(argv: list[str]) -> int:
         else:
             ver = (health or {}).get("displayVersion") or (health or {}).get("version") or "unknown"
             print(f"ok={payload['ok']} active={payload['systemdActive']} pid={payload['pid']} port={payload['port']} version={ver}")
-        return 0
+        return 0 if (not strict or payload["ok"]) else 1
+
+    if cmd.startswith("-") or not _SUBCMD_RE.fullmatch(cmd):
+        sys.stderr.write(f"hermes-gateway: invalid subcommand {cmd!r}. Run `hermes-gateway --help`.\n")
+        return 2
+
+    if cmd in ("doctor", "list"):
+        mutating = [a for a in rest if a.split("=", 1)[0] in _READONLY_BLOCKED_FLAGS]
+        if mutating:
+            sys.stderr.write(f"hermes-gateway {cmd}: mutating flag(s) refused in read-only wrapper: {' '.join(mutating)}\n")
+            return 2
 
     hermes_cmd = resolve_hermes_binary()
     if not hermes_cmd:
@@ -434,12 +626,11 @@ def main(argv: list[str]) -> int:
         return 127
 
     if cmd == "doctor":
-        os.execvp(hermes_cmd[0], [*hermes_cmd, "doctor", *rest])
+        return _exec_hermes([*hermes_cmd, "doctor", *rest])
     if cmd == "list":
-        os.execvp(hermes_cmd[0], [*hermes_cmd, "gateway", "list", *rest])
+        return _exec_hermes([*hermes_cmd, "gateway", "list", *rest])
 
-    os.execvp(hermes_cmd[0], [*hermes_cmd, "gateway", cmd, *rest])
-    return 0
+    return _exec_hermes([*hermes_cmd, "gateway", cmd, *rest])
 
 
 if __name__ == "__main__":

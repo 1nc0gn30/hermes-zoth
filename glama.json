@@ -2,8 +2,8 @@
   "$schema": "https://glama.ai/mcp/schemas/connector.json",
   "name": "hermes-zoth",
   "displayName": "hermes-zoth",
-  "description": "85-tool Zoth Studio catalog, ZOTHOS loopback services, and Sovereign Agent Bridge plugin for Hermes Agent.",
-  "version": "1.3.0",
+  "description": "87-tool Zoth Studio catalog, ZOTHOS loopback services, and Sovereign Agent Bridge plugin for Hermes Agent.",
+  "version": "1.4.0",
   "author": "1nc0gn30 (Zoth Studio)",
   "repository": "https://github.com/1nc0gn30/hermes-zoth",
   "homepage": "https://zoth.nullai.tech",
@@ -11,12 +11,15 @@
   "category": "Tool Directory",
   "environmentVariables": [
     "HERMES_HOME",
+    "HERMES_PROFILE",
     "ZOTH_WORKSPACE_ROOT",
     "ZOTH_GROWTH_HUB_DIR",
-    "ZOTH_BRIDGE_URL"
+    "ZOTH_WORLD_DIR",
+    "ZOTH_BRIDGE_URL",
+    "ZOTH_STATUS_TIMEOUT_S"
   ],
   "buildSpec": {
-    "command": "python -m pip install git+https://github.com/1nc0gn30/hermes-zoth",
+    "command": "hermes plugins install https://github.com/1nc0gn30/hermes-zoth && hermes plugins enable zoth",
     "test": "hermes plugins validate ~/.hermes/plugins/zoth"
   },
   "tags": [

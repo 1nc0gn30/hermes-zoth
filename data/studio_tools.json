@@ -940,7 +940,7 @@
   "name": "ZothOS-Lite v1.2 (Amnesic Monotone OS)",
   "category": "Hardware & OS",
   "description": "Tails-style Amnesic Monotone Security & AI OS (#F7F7F4 / #000000 · Debian 13 Live · toram noswap) supporting 56 curated AI models across 8 providers, interactive onboarding, ZothNet P2P mesh, external USB/cloud persistence, and lightweight media/dev tools on :8145.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "github": "https://github.com/1nc0gn30/zothos-lite",
   "execution_type": "local_cli",
   "local_port": 8145,
@@ -951,12 +951,12 @@
   "id": "zothnet",
   "name": "ZothNet (Sovereign Darknet Mesh)",
   "category": "Swarm & Core",
-  "description": "Autonomous zero-DNS darknet mesh with Sphinx 1,280B onion mixnet, Vaelor feeless L1 DAG, Kademlia DHT alpha=3, RFC 5389 STUN NAT traversal, and CAS parallel swarm on :9900 and UDP :42069.",
-  "version": "1.2.0",
-  "github": "https://github.com/NullAITech/zoth-studio-v2",
+  "description": "Autonomous zero-DNS darknet mesh with 3/5-hop Sphinx 1,280B multi-circuit onion mixnet, 60-day pinned guard, per-domain stream isolation, pluggable transports, cover-traffic chaff, RFC 1928 SOCKS5 proxy, Vaelor L1 DAG & 15 MCP tools on :9900 and UDP :42069.",
+  "version": "1.3.0",
+  "github": "https://github.com/1nc0gn30/zothnet",
   "execution_type": "local_cli",
   "local_port": 9900,
-  "published": false,
+  "published": true,
   "studio_url": "https://zoth.nullai.tech/tools/zothnet/"
  },
  {
@@ -980,7 +980,7 @@
   "github": "https://github.com/1nc0gn30/zoth-obsidian-tracker",
   "execution_type": "local_cli",
   "local_port": 8151,
-  "published": false,
+  "published": true,
   "studio_url": "https://zoth.nullai.tech/tools/zoth-obsidian-tracker/"
  },
  {
@@ -1016,8 +1016,20 @@
   "github": "https://github.com/1nc0gn30/zoth-bot-os",
   "execution_type": "local_cli",
   "local_port": 8190,
-  "published": false,
+  "published": true,
   "studio_url": "https://zoth.nullai.tech/tools/zoth-bot-os/"
+ },
+ {
+  "id": "zoth-autobot",
+  "name": "Zoth AutoBot",
+  "category": "Swarm & Core",
+  "description": "Context-window Autonomous Bot Governor (:8192) monitoring Antigravity (AGY), multi-profile Hermes & Meta Muse Code sessions with 134× incremental tail parsing, <8ms warm scans, 5-axis Shannon focus, rolling compaction burn sparklines, 1-click sanitized Context Handoff Briefs, trajectory replay, 5%–95% tipping-curve sweep, transition alerts SSE, pinned-IP TOCTOU-free signed webhooks, multi-host Tailscale peer fleet aggregation, Prometheus /metrics, portable backup/restore, CLI --table/watch/brief/peers, Chronicle Vault continuity, 9-scenario proofs, and 15 stdio MCP tools.",
+  "version": "3.3.0",
+  "github": "https://github.com/1nc0gn30/zoth-autobot",
+  "execution_type": "local_cli",
+  "local_port": 8192,
+  "published": true,
+  "studio_url": "https://zoth.nullai.tech/tools/zoth-autobot/"
  },
  {
   "id": "zoth-comfy-foundry",
@@ -1028,7 +1040,7 @@
   "github": "https://github.com/1nc0gn30/zoth-comfy-foundry",
   "execution_type": "local_cli",
   "local_port": null,
-  "published": false,
+  "published": true,
   "studio_url": "https://zoth.nullai.tech/tools/zoth-comfy-foundry/"
  }
 ]

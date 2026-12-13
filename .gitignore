@@ -1,2 +1,35 @@
+# Python bytecode & caches (Catalog Rule 17: never commit .pyc/.pyo)
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+
+# Test, lint & coverage caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Virtualenvs & build artifacts (Rule 17: never commit wheels/archives)
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+*.egg
+*.whl
+
+# Secrets & local checkout artifacts (Rule 11)
+.env
+.env.*
+zoth-studio-v2/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
