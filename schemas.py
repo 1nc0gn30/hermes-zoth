@@ -86,7 +86,8 @@ STATUS = {
         "Ollama (:11434, with installed model names), /dev/kvm availability (Linux), and read-only "
         "hermes-gateway.service telemetry (systemd active state, dynamic loopback port via ss -tlnp, "
         "redacted /api/health, and gateway.sock presence). Optional `service` also probes any "
-        "catalog tool_id by its local_port. up=true indicates a TCP connection was accepted on "
+        "catalog tool_id by its local_port. Returns up/total plus healthy_count, unhealthy_count, "
+        "and timed_out_count summary counts; up=true indicates a TCP connection was accepted on "
         "127.0.0.1. Read-only, loopback-only, no proxies or redirects."
     ),
     "parameters": {

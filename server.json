@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.1nc0gn30/hermes-zoth",
   "description": "87-tool Zoth Studio catalog, ZOTHOS loopback services, and Sovereign Agent Bridge plugin for Hermes Agent.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "title": "hermes-zoth",
   "websiteUrl": "https://github.com/1nc0gn30/hermes-zoth",
   "repository": {

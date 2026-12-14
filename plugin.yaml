@@ -1,5 +1,5 @@
 name: zoth
-version: 1.4.0
+version: 1.4.1
 manifest_version: 2
 api_version: 1
 description: 87-tool Zoth Studio catalog, ZOTHOS loopback services, Sovereign Agent Bridge (:8102) bus, and NullAI Ecosystem Hub for Hermes Agent

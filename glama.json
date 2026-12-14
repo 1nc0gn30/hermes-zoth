@@ -3,7 +3,7 @@
   "name": "hermes-zoth",
   "displayName": "hermes-zoth",
   "description": "87-tool Zoth Studio catalog, ZOTHOS loopback services, and Sovereign Agent Bridge plugin for Hermes Agent.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "1nc0gn30 (Zoth Studio)",
   "repository": "https://github.com/1nc0gn30/hermes-zoth",
   "homepage": "https://zoth.nullai.tech",

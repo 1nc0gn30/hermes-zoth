@@ -219,7 +219,8 @@ def test_pull_refuses_escape_into_hermes_skills_or_plugins(tmp_path, monkeypatch
 def test_pull_refuses_env_var_exfil_nul_unc_and_drive_relative(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-secretleaked1234567890")
+    synth_key = "sk-" + "secretleaked1234567890"
+    monkeypatch.setenv("OPENAI_API_KEY", synth_key)
     bad_dirs = [
         "tools/$OPENAI_API_KEY",
         "tools/${OPENAI_API_KEY}",
@@ -234,7 +235,7 @@ def test_pull_refuses_env_var_exfil_nul_unc_and_drive_relative(tmp_path, monkeyp
         r = json.loads(tools.pull_tool({"tool_id": _PUBLISHED, "dest_dir": d}))
         assert r["ok"] is False, d
         assert r["error"]["code"] == "bad_argument", (d, r)
-        assert "sk-secretleaked" not in json.dumps(r)
+        assert ("sk-" + "secretleaked") not in json.dumps(r)
 
 
 def test_pull_refuses_absolute_path_outside_root(tmp_path, monkeypatch):
@@ -1011,12 +1012,14 @@ def test_bridge_post_loopback_guard_config_precedence_and_errors(monkeypatch):
     monkeypatch.delenv("ZOTH_BRIDGE_URL", raising=False)
 
     # Plugin config_schema override via ctx.get_config()
+    fake_alice = "/" + "home/alice"
+
     class ErrHandler(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
             self.send_response(500)
             self.end_headers()
-            self.wfile.write(b"bridge boom /home/alice/secret")
+            self.wfile.write(f"bridge boom {fake_alice}/secret".encode("utf-8"))
 
         def log_message(self, *a):
             pass
@@ -1031,7 +1034,7 @@ def test_bridge_post_loopback_guard_config_precedence_and_errors(monkeypatch):
     assert r["ok"] is False
     assert r["error"]["code"] == "bridge_unreachable"
     assert r["error"]["status"] == 500
-    assert "/home/alice" not in r["error"]["detail"]
+    assert fake_alice not in r["error"]["detail"]
 
 
 def test_probe_refuses_redirects_and_ignores_proxy(monkeypatch):
@@ -1102,6 +1105,7 @@ def test_ecosystem_targets_and_growth_directories_dynamic_paths(tmp_path, monkey
 
 
 def test_repo_has_no_hardcoded_personal_paths_or_secrets():
+    binary_suffixes = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf"}
     checked_files = [
         ROOT / "__init__.py",
         ROOT / "tools.py",
@@ -1111,6 +1115,9 @@ def test_repo_has_no_hardcoded_personal_paths_or_secrets():
         ROOT / "server.json",
         ROOT / "glama.json",
         ROOT / "README.md",
+        ROOT / "SECURITY.md",
+        ROOT / "CHANGELOG.md",
+        ROOT / "docs" / "banner.png",
         ROOT / "skills" / "zoth-studio" / "SKILL.md",
         ROOT / "data" / "studio_tools.json",
         ROOT / "scripts" / "sync_catalog.py",
@@ -1119,10 +1126,19 @@ def test_repo_has_no_hardcoded_personal_paths_or_secrets():
     ]
     personal_path_re = re.compile(r"/home/(?!ci-leak-test\b)[a-zA-Z0-9._-]+|/Users/[a-zA-Z0-9._-]+|[A-Za-z]:[/\\]Users[/\\][a-zA-Z0-9._-]+")
     secret_re = re.compile(r"ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[bp]-[A-Za-z0-9-]+")
+    scanned_text_files = 0
+    skipped_binary_files = 0
     for path in checked_files:
+        assert path.exists(), f"Expected tracked file missing: {path}"
+        if path.suffix.lower() in binary_suffixes:
+            skipped_binary_files += 1
+            continue
         text = path.read_text(encoding="utf-8")
+        scanned_text_files += 1
         assert not personal_path_re.search(text), f"Hardcoded personal path in {path}"
         assert not secret_re.search(text), f"Potential secret in {path}"
+    assert skipped_binary_files >= 1
+    assert scanned_text_files == len(checked_files) - skipped_binary_files
 
 
 def test_hermes_gateway_port_parser_and_redaction():
@@ -1139,8 +1155,8 @@ def test_hermes_gateway_port_parser_and_redaction():
 
     synth_bearer = "Bearer " + "-".join(["sk", "dummy", "1234567890abcdef"])
     redacted = tools._redact_hermes_value({
-        "path": "/home/operator/.hermes/config.yaml",
-        "win_path": r"C:\Users\operator\.hermes\state.db",
+        "path": "/" + "home/operator/.hermes/config.yaml",
+        "win_path": "C:\\" + "Users\\operator\\.hermes\\state.db",
         "token": synth_bearer,
         "api_key": "opaque-secret-value",
         "auth_required": True,
@@ -1203,9 +1219,415 @@ def test_slash_command_read_only_routes(monkeypatch):
     monkeypatch.setattr(tools, "SERVICES", [])
     monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable", "port": None})
     assert "/zoth status" in tools.slash_command("help")
+    assert "/zoth doctor" in tools.slash_command("help")
     assert "ZOTHOS loopback status" in tools.slash_command("status")
+    assert "Zoth Studio + ZOTHOS Doctor" in tools.slash_command("doctor")
     assert "regex-droid-builder" in tools.slash_command("search regex")
     assert "zoth.nullai.tech/tools/zoth-autobot/" in tools.slash_command("tool zoth-autobot")
     assert "zoth-studio" in tools.slash_command("ecosystem")
     assert "awesome-list" in tools.slash_command("growth awesome-list")
     assert "Unknown /zoth subcommand" in tools.slash_command("bogus")
+
+
+def test_all_five_config_schema_keys_via_ctx_get_config_and_env_precedence(tmp_path, monkeypatch):
+    for env_key in (
+        "ZOTH_BRIDGE_URL",
+        "ZOTH_WORKSPACE_ROOT",
+        "ZOTH_GROWTH_HUB_DIR",
+        "ZOTH_WORLD_DIR",
+        "ZOTH_STATUS_TIMEOUT_S",
+    ):
+        monkeypatch.delenv(env_key, raising=False)
+
+    ws_cfg = tmp_path / "cfg_ws"
+    (ws_cfg / "zoth-studio-v2" / "public").mkdir(parents=True)
+    (ws_cfg / "zoth-studio-v2" / "public" / "robots.txt").write_text("User-agent: *\n", encoding="utf-8")
+    hub_cfg = tmp_path / "cfg_hub"
+    (hub_cfg / "submissions").mkdir(parents=True)
+    world_cfg = tmp_path / "cfg_world"
+    world_cfg.mkdir(parents=True)
+    (world_cfg / "llms.txt").write_text("# world\n", encoding="utf-8")
+
+    received = {}
+
+    class BridgeHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            received["path"] = self.path
+            received["body"] = json.loads(raw.decode("utf-8"))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def log_message(self, *a):
+            pass
+
+    with _http_server(BridgeHandler) as port:
+        cfg_url = f"http://127.0.0.1:{port}/api/broadcast"
+        ctx = Ctx(settings={
+            "bridge_url": cfg_url,
+            "workspace_root": str(ws_cfg),
+            "growth_hub_dir": str(hub_cfg),
+            "world_dir": str(world_cfg),
+            "status_timeout_s": 1.25,
+        })
+        tools.bind_context(ctx)
+        try:
+            # 1. bridge_url
+            b_res = json.loads(tools.bridge_post({"body": "cfg-test"}))
+            assert b_res["ok"] is True
+            assert received["path"] == "/api/broadcast"
+            assert received["body"]["content"] == "cfg-test"
+
+            # 2. workspace_root
+            eco_studio = json.loads(tools.ecosystem_targets({"product": "zoth-studio"}))
+            assert eco_studio["products"][0]["workspace_paths"] == [str(ws_cfg / "zoth-studio-v2")]
+            assert eco_studio["products"][0]["seo_health"]["robots_txt"] is True
+
+            # 3. growth_hub_dir
+            growth_res = json.loads(tools.growth_directories({}))
+            assert growth_res["hub_dir"] == str(hub_cfg)
+
+            # 4. world_dir
+            eco_world = json.loads(tools.ecosystem_targets({"product": "1nc0gn30"}))
+            assert eco_world["products"][0]["public_dir"] == str(world_cfg)
+            assert eco_world["products"][0]["seo_health"]["llms_txt"] is True
+
+            # 5. status_timeout_s
+            assert tools._resolve_status_timeout() == 1.25
+
+            # Environment variables take precedence over ctx.get_config() for all 5 keys
+            ws_env = tmp_path / "env_ws"
+            hub_env = tmp_path / "env_hub"
+            world_env = tmp_path / "env_world"
+            monkeypatch.setenv("ZOTH_BRIDGE_URL", "http://127.0.0.1:8102/api/env-override")
+            monkeypatch.setenv("ZOTH_WORKSPACE_ROOT", str(ws_env))
+            monkeypatch.setenv("ZOTH_GROWTH_HUB_DIR", str(hub_env))
+            monkeypatch.setenv("ZOTH_WORLD_DIR", str(world_env))
+            monkeypatch.setenv("ZOTH_STATUS_TIMEOUT_S", "7.5")
+
+            assert tools._resolve_bridge_url() == "http://127.0.0.1:8102/api/env-override"
+            assert tools._workspace_root() == ws_env
+            assert tools._growth_hub_dir() == hub_env
+            assert tools._world_of_zoth_dir() == world_env
+            assert tools._resolve_status_timeout() == 7.5
+        finally:
+            tools.bind_context(None)
+
+
+def test_status_summary_counts_healthy_unhealthy_timed_out_and_offline(monkeypatch):
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {"up": False, "active_state": "unavailable"})
+
+    # 1. Real HTTP server probing healthy (200 OK), HTTP 500, and degraded JSON body
+    class MixedHTTP(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/healthy":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+            elif self.path == "/http500":
+                self.send_response(500)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false}')
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"status":"degraded"}')
+
+        def log_message(self, *a):
+            pass
+
+    with _http_server(MixedHTTP) as port:
+        monkeypatch.setattr(tools, "SERVICES", [
+            ("HealthySvc", port, "/healthy"),
+            ("Err500Svc", port, "/http500"),
+            ("DegradedSvc", port, "/degraded"),
+        ])
+        res_http = json.loads(tools.status({"include_gateway": False}))
+    assert res_http["ok"] is True
+    assert res_http["total"] == 3
+    assert res_http["up"] == 3
+    assert res_http["healthy_count"] == 1
+    assert res_http["unhealthy_count"] == 2
+    assert res_http["timed_out_count"] == 0
+    assert type(res_http["healthy_count"]) is int
+    assert type(res_http["unhealthy_count"]) is int
+    assert type(res_http["timed_out_count"]) is int
+
+    # 2. Mixed healthy + unhealthy + offline + timed-out within short budget
+    monkeypatch.setattr(tools, "STATUS_TOTAL_TIMEOUT", 0.25)
+    monkeypatch.setattr(tools, "SERVICES", [
+        ("Healthy", 1001, "/health"),
+        ("Unhealthy", 1002, "/health"),
+        ("Offline", 1003, "/health"),
+        ("TimedOut", 1004, "/health"),
+    ])
+
+    def _fake_probe(port, path, timeout=1.5):
+        if port == 1001:
+            return tools._ProbeResult(True, {"ok": True}, http_status=200, healthy=True, latency_ms=2.0)
+        if port == 1002:
+            return tools._ProbeResult(True, None, http_status=503, healthy=False, latency_ms=3.0, probe_error="http_503")
+        if port == 1003:
+            return tools._ProbeResult(False, None, http_status=None, healthy=False)
+        time.sleep(1.2)
+        return tools._ProbeResult(True, {"ok": True}, http_status=200, healthy=True)
+
+    monkeypatch.setattr(tools, "_probe", _fake_probe)
+    res_mix = json.loads(tools.status({"include_gateway": False}))
+    assert res_mix["ok"] is True
+    assert res_mix["host"] == "127.0.0.1"
+    assert res_mix["total"] == 4
+    assert res_mix["up"] == 2
+    assert res_mix["healthy_count"] == 1
+    assert res_mix["unhealthy_count"] == 1
+    assert res_mix["timed_out_count"] == 1
+    assert res_mix["services"][3].get("timed_out") is True
+
+    # 3. All offline -> healthy=0, unhealthy=0, timed_out=0
+    monkeypatch.setattr(tools, "SERVICES", [("DownA", 2001, "/health"), ("DownB", 2002, "/health")])
+    monkeypatch.setattr(tools, "_probe", lambda port, path, timeout=1.5: tools._ProbeResult(False, None, healthy=False))
+    res_off = json.loads(tools.status({"include_gateway": False}))
+    assert res_off["up"] == 0
+    assert res_off["total"] == 2
+    assert res_off["healthy_count"] == 0
+    assert res_off["unhealthy_count"] == 0
+    assert res_off["timed_out_count"] == 0
+    assert res_off["hint"] is not None
+
+
+def test_slash_command_doctor_read_only_and_settings(tmp_path, monkeypatch):
+    hermes_home = tmp_path / "uncreated_hermes"
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    for env_key in (
+        "ZOTH_BRIDGE_URL",
+        "ZOTH_WORKSPACE_ROOT",
+        "ZOTH_GROWTH_HUB_DIR",
+        "ZOTH_WORLD_DIR",
+        "ZOTH_STATUS_TIMEOUT_S",
+    ):
+        monkeypatch.delenv(env_key, raising=False)
+    monkeypatch.delitem(sys.modules, "hermes_constants", raising=False)
+
+    monkeypatch.setattr(tools, "SERVICES", [
+        ("SvcHealthy", 3001, "/health"),
+        ("SvcDegraded", 3002, "/health"),
+    ])
+    monkeypatch.setattr(
+        tools,
+        "_probe",
+        lambda port, path, timeout=1.5: (
+            tools._ProbeResult(True, {"ok": True}, http_status=200, healthy=True)
+            if port == 3001
+            else tools._ProbeResult(True, None, http_status=500, healthy=False, probe_error="http_500")
+        ),
+    )
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {
+        "up": True,
+        "active_state": "active",
+        "port": 51234,
+    })
+
+    before_entries = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+
+    ctx = Ctx(settings={
+        "bridge_url": "http://127.0.0.1:8102/api/broadcast",
+        "status_timeout_s": 2.5,
+        "enabled": True,
+    })
+    tools.bind_context(ctx)
+    try:
+        out = tools.slash_command("doctor")
+    finally:
+        tools.bind_context(None)
+
+    after_entries = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    assert before_entries == after_entries
+    assert not hermes_home.exists()
+
+    assert f"plugin_version: {tools.PLUGIN_VERSION}" in out
+    assert "1.4.1" in out
+    assert "87 tools" in out
+    assert "studio_base_url: https://zoth.nullai.tech" in out
+    assert "bridge_url: http://127.0.0.1:8102/api/broadcast (loopback: ok)" in out
+    assert "status_timeout_s: 2.5s" in out
+    assert "enabled: true (context: bound)" in out
+    assert "bridge_url=config" in out
+    assert "status_timeout_s=config" in out
+    assert "services: 2/2 up (healthy=1, unhealthy=1, timed_out=0" in out
+    assert "gateway: UP (active, port=51234)" in out
+
+    # Unbound context + disabled flag check
+    out_unbound = tools.slash_command("doctor")
+    assert "context: unbound" in out_unbound
+    assert "configured_settings: defaults" in out_unbound
+
+    ctx_disabled = Ctx(settings={"enabled": False})
+    tools.bind_context(ctx_disabled)
+    try:
+        out_disabled = tools.slash_command("doctor")
+        assert "enabled: false (context: bound)" in out_disabled
+    finally:
+        tools.bind_context(None)
+
+
+def test_hot_reload_lifecycle_register_unload_register(tmp_path, monkeypatch):
+    monkeypatch.delenv("ZOTH_WORKSPACE_ROOT", raising=False)
+    monkeypatch.delenv("ZOTH_STATUS_TIMEOUT_S", raising=False)
+
+    ws1 = tmp_path / "ws_first"
+    ws2 = tmp_path / "ws_second"
+
+    ctx1 = Ctx(settings={"workspace_root": str(ws1), "status_timeout_s": 1.5})
+    mod.register(ctx1)
+    assert tools._ctx is ctx1
+    assert tools._workspace_root() == ws1
+    assert tools._resolve_status_timeout() == 1.5
+    assert len(ctx1._unloads) == 1
+    assert len(ctx1.tools) == 7
+
+    # Unload first registration -> context cleared and settings revert to defaults
+    for cb in ctx1._unloads:
+        cb()
+    assert tools._ctx is None
+    assert tools._resolve_status_timeout() == tools.STATUS_TOTAL_TIMEOUT
+    assert tools._workspace_root() != ws1
+
+    # Second registration (hot-reload) cleanly binds new context and settings
+    ctx2 = Ctx(settings={"workspace_root": str(ws2), "status_timeout_s": 6.0})
+    mod.register(ctx2)
+    try:
+        assert tools._ctx is ctx2
+        assert tools._workspace_root() == ws2
+        assert tools._resolve_status_timeout() == 6.0
+        assert set(ctx2.tools) == set(ctx1.tools)
+        assert "zoth" in ctx2.commands
+        assert "zoth-studio" in ctx2.skills
+        assert len(ctx2._unloads) == 1
+    finally:
+        for cb in ctx2._unloads:
+            cb()
+    assert tools._ctx is None
+
+
+def test_multi_profile_hermes_home_switching(tmp_path, monkeypatch):
+    alpha = tmp_path / "profiles" / "alpha"
+    beta = tmp_path / "profiles" / "beta"
+    alpha.mkdir(parents=True)
+    beta.mkdir(parents=True)
+    (alpha / "gateway.sock").write_text("", encoding="utf-8")
+
+    # 1. Switching via HERMES_HOME env fallback (when hermes_constants is absent)
+    monkeypatch.setitem(sys.modules, "hermes_constants", None)
+
+    class _FailProc:
+        returncode = 1
+        stdout = ""
+
+    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **kw: _FailProc())
+    monkeypatch.setenv("HERMES_HOME", str(alpha))
+    gw_a = tools._probe_hermes_gateway()
+    assert gw_a["socket_exists"] is True
+
+    captured_a = _capture_git(monkeypatch)
+    pull_a = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert pull_a["ok"] is True
+    assert Path(pull_a["path"]) == (alpha / "plugin-data" / "zoth" / "tools" / _REPO).resolve()
+    assert captured_a["cmd"][-1] == pull_a["path"]
+
+    # Switch to profile beta dynamically without reloading module
+    monkeypatch.setenv("HERMES_HOME", str(beta))
+    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **kw: _FailProc())
+    gw_b = tools._probe_hermes_gateway()
+    assert gw_b["socket_exists"] is False
+
+    captured_b = _capture_git(monkeypatch)
+    pull_b = json.loads(tools.pull_tool({"tool_id": _PUBLISHED}))
+    assert pull_b["ok"] is True
+    assert Path(pull_b["path"]) == (beta / "plugin-data" / "zoth" / "tools" / _REPO).resolve()
+    assert captured_b["cmd"][-1] == pull_b["path"]
+    assert str(alpha) not in pull_b["path"]
+
+    # 2. Switching via dynamic hermes_constants.get_hermes_home()
+    active_profile = [alpha]
+    fake_hc = types.ModuleType("hermes_constants")
+    fake_hc.get_hermes_home = lambda: active_profile[0]
+    monkeypatch.setitem(sys.modules, "hermes_constants", fake_hc)
+    assert tools._hermes_home().resolve() == alpha.resolve()
+    active_profile[0] = beta
+    assert tools._hermes_home().resolve() == beta.resolve()
+
+
+def test_thread_safe_concurrent_tool_calls(tmp_path, monkeypatch):
+    ws = tmp_path / "ws"
+    hub = tmp_path / "hub"
+    world = tmp_path / "world"
+    ws.mkdir()
+    hub.mkdir()
+    world.mkdir()
+
+    monkeypatch.setenv("ZOTH_WORKSPACE_ROOT", str(ws))
+    monkeypatch.setenv("ZOTH_GROWTH_HUB_DIR", str(hub))
+    monkeypatch.setenv("ZOTH_WORLD_DIR", str(world))
+    monkeypatch.setattr(tools, "SERVICES", [
+        ("ConcHealthy", 4001, "/health"),
+        ("ConcUnhealthy", 4002, "/health"),
+    ])
+    monkeypatch.setattr(
+        tools,
+        "_probe",
+        lambda port, path, timeout=1.5: (
+            tools._ProbeResult(True, {"ok": True}, http_status=200, healthy=True)
+            if port == 4001
+            else tools._ProbeResult(True, None, http_status=500, healthy=False, probe_error="http_500")
+        ),
+    )
+    monkeypatch.setattr(tools, "_probe_hermes_gateway", lambda: {
+        "up": False,
+        "active_state": "unavailable",
+        "port": None,
+    })
+
+    worker_count = 12
+    barrier = threading.Barrier(worker_count)
+    errors: list[Exception] = []
+    err_lock = threading.Lock()
+
+    def _worker(idx: int):
+        try:
+            barrier.wait(timeout=5.0)
+            for _ in range(6):
+                s = json.loads(tools.studio_search({"query": "bot", "limit": 5}))
+                assert s["ok"] is True and s["total_catalog"] == 87
+
+                t = json.loads(tools.studio_tool({"tool_id": "zoth-autobot"}))
+                assert t["ok"] is True and t["local_port"] == 8192
+
+                st = json.loads(tools.status({"include_gateway": True}))
+                assert st["ok"] is True
+                assert st["up"] == 2 and st["total"] == 2
+                assert st["healthy_count"] == 1
+                assert st["unhealthy_count"] == 1
+                assert st["timed_out_count"] == 0
+
+                eco = json.loads(tools.ecosystem_targets({"product": "zoth-studio"}))
+                assert eco["ok"] is True and eco["count"] == 1
+
+                gr = json.loads(tools.growth_directories({"channel_type": "directory"}))
+                assert gr["ok"] is True and gr["count"] >= 1
+
+                if idx % 3 == 0:
+                    doc = tools.slash_command("doctor")
+                    assert tools.PLUGIN_VERSION in doc and "87 tools" in doc
+        except Exception as exc:  # noqa: BLE001
+            with err_lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=_worker, args=(i,)) for i in range(worker_count)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(timeout=15.0)
+        assert not th.is_alive(), "concurrent worker thread deadlocked"
+    assert errors == []

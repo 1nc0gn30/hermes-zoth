@@ -4,6 +4,8 @@ from pathlib import Path
 
 from . import schemas, tools
 
+__version__ = tools.PLUGIN_VERSION
+
 
 def register(ctx):
     tools.bind_context(ctx)
@@ -22,8 +24,8 @@ def register(ctx):
         ctx.register_command(
             name="zoth",
             handler=tools.slash_command,
-            description="Search Zoth Studio tools, probe local ZOTHOS services, or inspect ecosystem targets",
-            args_hint="[status | search <query> | tool <id> | ecosystem | growth | help]",
+            description="Search Zoth Studio tools, run read-only diagnostics, probe local ZOTHOS services, or inspect ecosystem targets",
+            args_hint="[status | doctor | search <query> | tool <id> | ecosystem | growth | help]",
         )
 
     skills = Path(__file__).parent / "skills"

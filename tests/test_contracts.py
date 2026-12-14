@@ -81,6 +81,7 @@ def test_manifest_provides_tools_and_v2_fields_match_registrations():
     # Manifest v2 must NOT include unknown key provides_middleware (which triggers loader warnings)
     assert "provides_middleware" not in manifest
     assert "zoth" in ctx.commands
+    assert "doctor" in ctx.commands["zoth"][2]
     assert "zoth-studio" in ctx.skills
     assert len(ctx.unloads) == 1
     ctx.unloads[0]()
@@ -94,12 +95,21 @@ def test_manifest_versions_aligned_across_all_files():
     server = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
     glama = json.loads((ROOT / "glama.json").read_text(encoding="utf-8"))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
+    assert tools.PLUGIN_VERSION == ver
+    assert mod.__version__ == ver
     assert server["version"] == ver
     assert glama["version"] == ver
     assert f"✓ zoth {ver}" in readme
-    m = re.search(r"## Changelog\s+### (\d+\.\d+\.\d+)", readme)
+    assert "docs/banner.png" in readme
+    assert (ROOT / "docs" / "banner.png").is_file()
+    assert (ROOT / "SECURITY.md").is_file()
+    m = re.search(r"## Changelog[\s\S]*?### (\d+\.\d+\.\d+)", readme)
     assert m and m.group(1) == ver
+    cm = re.search(r"## \[(\d+\.\d+\.\d+)\]", changelog)
+    assert cm and cm.group(1) == ver
+    assert "## [1.4.0]" in changelog
 
 
 def test_glama_env_vars_and_server_json_integrity():

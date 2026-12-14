@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 STUDIO_BASE = "https://zoth.nullai.tech"
+PLUGIN_VERSION = "1.4.1"
 _CATALOG_PATH = Path(__file__).parent / "data" / "studio_tools.json"
 _catalog_lock = threading.Lock()
 _catalog: list[dict[str, Any]] | None = None
@@ -1138,12 +1139,18 @@ def status(args: dict, **kwargs) -> str:
         else:
             hermes_gw = None
 
+        healthy_count = sum(1 for r in rows if r.get("healthy") is True)
+        unhealthy_count = sum(1 for r in rows if r.get("healthy") is False)
+        timed_out_count = sum(1 for r in rows if r.get("timed_out") is True)
         gw_up = bool(isinstance(hermes_gw, dict) and hermes_gw.get("up"))
         return json.dumps({
             "ok": True,
             "host": "127.0.0.1",
             "up": sum(1 for r in rows if r["up"]),
             "total": len(rows),
+            "healthy_count": healthy_count,
+            "unhealthy_count": unhealthy_count,
+            "timed_out_count": timed_out_count,
             "services": rows,
             "hermes_gateway": hermes_gw,
             "kvm": sys.platform.startswith("linux") and Path("/dev/kvm").exists(),
@@ -1835,6 +1842,86 @@ def growth_directories(args: dict, **kwargs) -> str:
         return _err("internal", _redact_text(str(e)))
 
 
+_CONFIG_ENV_PAIRS = (
+    ("bridge_url", "ZOTH_BRIDGE_URL"),
+    ("workspace_root", "ZOTH_WORKSPACE_ROOT"),
+    ("growth_hub_dir", "ZOTH_GROWTH_HUB_DIR"),
+    ("world_dir", "ZOTH_WORLD_DIR"),
+    ("status_timeout_s", "ZOTH_STATUS_TIMEOUT_S"),
+)
+
+
+def _doctor_report() -> str:
+    """Read-only diagnostic summary for `/zoth doctor` (never mutates state or creates files)."""
+    try:
+        try:
+            catalog = _tools()
+            published_count = sum(1 for t in catalog if t.get("published"))
+            catalog_line = f"{len(catalog)} tools ({published_count} published)"
+        except (OSError, ValueError) as exc:
+            catalog_line = f"unavailable ({_redact_text(str(exc))})"
+
+        ctx_bound = _ctx is not None
+        raw_enabled = _plugin_config("enabled")
+        enabled = raw_enabled if isinstance(raw_enabled, bool) else True
+
+        bridge_url = _resolve_bridge_url()
+        bridge_ok = _is_loopback_url(bridge_url)
+        timeout_s = _resolve_status_timeout()
+        ws_root = _redact_text(str(_workspace_root()))
+        growth_dir = _redact_text(str(_growth_hub_dir()))
+        world_dir = _redact_text(str(_world_of_zoth_dir()))
+        hermes_dir = _redact_text(str(_hermes_home()))
+
+        active_overrides: list[str] = []
+        for cfg_key, env_key in _CONFIG_ENV_PAIRS:
+            env_val = os.environ.get(env_key, "").strip()
+            cfg_val = _plugin_config(cfg_key)
+            has_cfg = cfg_val is not None and (not isinstance(cfg_val, str) or bool(cfg_val.strip()))
+            if env_val:
+                active_overrides.append(f"{cfg_key}=env")
+            elif has_cfg:
+                active_overrides.append(f"{cfg_key}=config")
+        settings_line = ", ".join(active_overrides) if active_overrides else "defaults"
+
+        git_state = "available" if shutil.which("git") is not None else "missing"
+
+        probe = json.loads(status({}))
+        if probe.get("ok"):
+            svc_line = (
+                f"{probe['up']}/{probe['total']} up "
+                f"(healthy={probe['healthy_count']}, unhealthy={probe['unhealthy_count']}, "
+                f"timed_out={probe['timed_out_count']}, kvm={'yes' if probe.get('kvm') else 'no'})"
+            )
+            gw = probe.get("hermes_gateway") or {}
+            gw_line = f"{'UP' if gw.get('up') else 'down'} ({gw.get('active_state', 'unknown')}, port={gw.get('port')})"
+        else:
+            err_msg = probe.get("error", {}).get("message", "unknown")
+            svc_line = f"probe error ({_redact_text(str(err_msg))})"
+            gw_line = "unknown"
+
+        lines = [
+            f"Zoth Studio + ZOTHOS Doctor (v{PLUGIN_VERSION}, read-only)",
+            f"  plugin_version: {PLUGIN_VERSION}",
+            f"  enabled: {str(enabled).lower()} (context: {'bound' if ctx_bound else 'unbound'})",
+            f"  catalog: {catalog_line}",
+            f"  studio_base_url: {STUDIO_BASE}",
+            f"  bridge_url: {_redact_text(bridge_url)} (loopback: {'ok' if bridge_ok else 'invalid'})",
+            f"  status_timeout_s: {timeout_s:g}s",
+            f"  workspace_root: {ws_root}",
+            f"  growth_hub_dir: {growth_dir}",
+            f"  world_dir: {world_dir}",
+            f"  hermes_home: {hermes_dir}",
+            f"  configured_settings: {settings_line}",
+            f"  git: {git_state}",
+            f"  services: {svc_line}",
+            f"  gateway: {gw_line}",
+        ]
+        return "\n".join(lines)
+    except Exception as e:  # noqa: BLE001
+        return f"zoth doctor error: {_redact_text(str(e))}"
+
+
 def slash_command(raw_args: str = "") -> str:
     """In-session /zoth slash command handler (host-isolated, read-only)."""
     text = (raw_args or "").strip()
@@ -1846,17 +1933,24 @@ def slash_command(raw_args: str = "") -> str:
         return (
             "Zoth Studio + ZOTHOS Plugin (/zoth)\n"
             "  /zoth status [service]     Probe local ZOTHOS loopback services & hermes-gateway\n"
+            "  /zoth doctor               Show plugin version, catalog count, settings & probe summary\n"
             "  /zoth search <query>       Search the 87-tool Zoth Studio catalog\n"
             "  /zoth tool <id>            Show details & Studio URL for one tool\n"
             "  /zoth ecosystem [product]  Inspect the 6 Zoth/NullAI ecosystem targets\n"
             "  /zoth growth [type]        List launch directories & awesome-lists"
         )
+    if sub == "doctor":
+        return _doctor_report()
     if sub == "status":
         data = json.loads(status({"service": rest} if rest else {}))
         if not data.get("ok"):
             return f"zoth status error: {data.get('error', {}).get('message', 'unknown')}"
         up_rows = [s for s in data.get("services", []) if s.get("up")]
-        lines = [f"ZOTHOS loopback status: {len(up_rows)}/{len(data.get('services', []))} services up on 127.0.0.1"]
+        lines = [
+            f"ZOTHOS loopback status: {len(up_rows)}/{len(data.get('services', []))} services up on 127.0.0.1 "
+            f"(healthy={data.get('healthy_count', 0)}, unhealthy={data.get('unhealthy_count', 0)}, "
+            f"timed_out={data.get('timed_out_count', 0)})"
+        ]
         for s in up_rows[:12]:
             st = f" (HTTP {s['http_status']})" if s.get("http_status") else ""
             lines.append(f"  + {s['name']} :{s['port']}{st}")

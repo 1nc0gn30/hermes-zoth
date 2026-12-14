@@ -72,7 +72,7 @@ def test_gw_probe_loopback_json_refuses_redirects_bad_inputs_and_http_errors(mon
                     "ok": True,
                     "access_token": "opaque_secret_val",
                     "auth_required": True,
-                    "path": "/home/alice/.hermes/state.db",
+                    "path": "/" + "home/alice/.hermes/state.db",
                 }).encode("utf-8"))
             else:
                 # Write malformed HTTP line to exercise HTTPException handling
@@ -103,10 +103,13 @@ def test_gw_probe_loopback_json_refuses_redirects_bad_inputs_and_http_errors(mon
 
 
 def test_gw_redact_obj_keys_patterns_pem_windows_and_depth():
-    synth_pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA12345"
-    synth_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    synth_pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA12345"
+    synth_jwt = "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0." + "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
     synth_aws = "AKIA" + "IOSFODNN7EXAMPLE"
     synth_sk = "sk-" + "proj-abcdef1234567890"
+    posix_home = "/" + "home/alice"
+    mac_home = "/" + "Users/bob"
+    win_home = "C:\\" + "Users\\alice"
     payload = {
         "api_key": "raw-val",
         "access_token": "raw-val-2",
@@ -118,11 +121,11 @@ def test_gw_redact_obj_keys_patterns_pem_windows_and_depth():
         "jwt": synth_jwt,
         "aws": synth_aws,
         "sk": synth_sk,
-        "win": r"C:\Users\alice\.hermes\state.db",
-        "posix": "/home/alice/.hermes/state.db",
-        "file_uri": "file://localhost/home/alice/.hermes/state.db",
-        "tuple_val": ("/Users/bob/secret",),
-        "/home/alice/key": "val",
+        "win": win_home + "\\.hermes\\state.db",
+        "posix": posix_home + "/.hermes/state.db",
+        "file_uri": "file://localhost" + posix_home + "/.hermes/state.db",
+        "tuple_val": (mac_home + "/secret",),
+        posix_home + "/key": "val",
     }
     red = gw.redact_obj(payload)
     assert red["api_key"] == "[REDACTED]"
@@ -169,7 +172,7 @@ def test_gw_read_safe_local_files_and_warnings(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     # Decoy secret files that must never be opened/leaked
-    (hdir / ".env").write_text("OPENAI_API_KEY=sk-decoyneverread123456\n", encoding="utf-8")
+    (hdir / ".env").write_text("OPENAI_API_KEY=" + "sk-" + "decoyneverread123456\n", encoding="utf-8")
     (hdir / "auth.json").write_text('{"token":"never-read-token"}\n', encoding="utf-8")
 
     local = gw.read_safe_local_files()
@@ -248,9 +251,10 @@ def test_gw_cli_subcommands_version_strict_and_guards(monkeypatch, capsys):
 
 
 def test_gw_subprocess_zero_home_leak(tmp_path):
+    fake_home = "/" + "home/ci-leak-probe"
     env = {
         **os.environ,
-        "HOME": "/home/ci-leak-probe",
+        "HOME": fake_home,
         "HERMES_HOME": str(tmp_path / "hermes-home"),
     }
     proc = subprocess.run(
@@ -262,6 +266,6 @@ def test_gw_subprocess_zero_home_leak(tmp_path):
         check=False,
     )
     assert proc.returncode == 0
-    assert "/home/ci-leak-probe" not in proc.stdout
+    assert fake_home not in proc.stdout
     data = json.loads(proc.stdout)
     assert data["readOnly"] is True
