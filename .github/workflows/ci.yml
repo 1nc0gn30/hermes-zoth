@@ -130,7 +130,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          repository: 1nc0gn30/zoth-studio-v2
+          repository: NullAITech/zoth-studio-v2
           path: zoth-studio-v2
           sparse-checkout: |
             src/data
