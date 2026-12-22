@@ -1052,7 +1052,7 @@
   "github": "https://github.com/1nc0gn30/zoth-redblue-arena",
   "execution_type": "local_cli",
   "local_port": 8162,
-  "published": true,
+  "published": false,
   "studio_url": "https://zoth.tech/tools/zoth-redblue-arena/"
  }
 ]
