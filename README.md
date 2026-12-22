@@ -4,7 +4,7 @@
 
 **Zoth Studio + ZOTHOS plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent).**
 
-Provides 7 tools, 1 `/zoth` slash command, and 1 skill for searching and inspecting [Zoth Studio](https://zoth.nullai.tech) (**87 open-access in-browser, local CLI, and local-daemon tools**, 85 with verified public GitHub repositories), probing local **ZOTHOS** loopback services, cloning public tool repositories safely, broadcasting updates to the local Sovereign Agent Bridge (`:8102`), and checking Zoth/NullAI ecosystem targets and distribution channels.
+Provides 7 tools, 1 `/zoth` slash command, and 1 skill for searching and inspecting [Zoth Studio](https://zoth.tech) (**88 open-access in-browser, local CLI, and local-daemon tools**, 85 with verified public GitHub repositories), probing local **ZOTHOS** loopback services, cloning public tool repositories safely, broadcasting updates to the local Sovereign Agent Bridge (`:8102`), and checking Zoth/NullAI ecosystem targets and distribution channels.
 
 > Independent community plugin by 1nc0gn30 (Zoth Studio). Not affiliated with or endorsed by Nous Research.
 
@@ -15,7 +15,7 @@ From the Hermes Plugin Catalog:
 ```bash
 hermes plugins install zoth
 hermes plugins enable zoth
-hermes plugins list | grep zoth      # ✓ zoth 1.4.1 (7 tools)
+hermes plugins list | grep zoth      # ✓ zoth 1.4.2 (7 tools)
 ```
 
 Or directly from GitHub:
@@ -35,8 +35,8 @@ Requirements:
 
 | Tool | Purpose | Network |
 | --- | --- | --- |
-| `zoth_studio_search` | Search the 87-tool catalog by keywords, port number, category (exact, family prefix like `security`/`sec`, or keyword like `recon`/`seo`/`3d`), `execution_type` (`browser`, `local_cli`, `local-daemon`, `webgpu`, `hybrid`), or boolean flags (`published_only`, `local_only`, `has_local_port`). Returns deterministically ranked results with `version`, `execution_type`, `local_port`, `studio_url`, GitHub source flags, `total_catalog`, `category_counts`, and `execution_types`. | none (bundled catalog) |
-| `zoth_studio_tool` | Look up one tool by id, underscore/space variant, or friendly name. Returns `studio_url`, `github`, `execution_type`, `local_port`, `pull_command`, and source flags. `check_live: true` checks HTTP status of the Studio page. | optional HTTPS GET to `zoth.nullai.tech` |
+| `zoth_studio_search` | Search the 88-tool catalog by keywords, port number, category (exact, family prefix like `security`/`sec`, or keyword like `recon`/`seo`/`3d`), `execution_type` (`browser`, `local_cli`, `local-daemon`, `webgpu`, `hybrid`), or boolean flags (`published_only`, `local_only`, `has_local_port`). Returns deterministically ranked results with `version`, `execution_type`, `local_port`, `studio_url`, GitHub source flags, `total_catalog`, `category_counts`, and `execution_types`. | none (bundled catalog) |
+| `zoth_studio_tool` | Look up one tool by id, underscore/space variant, or friendly name. Returns `studio_url`, `github`, `execution_type`, `local_port`, `pull_command`, and source flags. `check_live: true` checks HTTP status of the Studio page. | optional HTTPS GET to `zoth.tech` |
 | `zoth_status` | Probe local ZOTHOS / Zoth services in parallel: Studio UI (`:3000`), Neuro memory daemon (`:8094`), agent/security suite (`:8095-8106`, including Sovereign Agent Bridge `:8102`), Budget Sentinel (`:8110`), Voice Call (`:8114`), AZOTH (`:8136`), Chronicle memory vault (`:8161`), Zoth Bot OS (`:8190`), Zoth AutoBot (`:8192`), Zoth Relay (`:8765`), Vault daemon (`:8787`), Konsole relay (`:8797`), Zoth Civilization (`:9393`), Zoth Bounty (`:9494`), WebGen (`:5173`), Ollama (`:11434`, with installed model names), Linux `/dev/kvm`, and a read-only `hermes-gateway.service` telemetry probe. Returns `up`, `total`, `healthy_count`, `unhealthy_count`, and `timed_out_count` summary counts, with optional `service` filter (name, port, or any catalog `tool_id`), `include_gateway`, and `detailed` flags. | `127.0.0.1` only (no proxies, no redirects) |
 | `zoth_pull_tool` | Shallow-clone one published `NullAITech`/`1nc0gn30` repo into `<HERMES_HOME>/plugin-data/zoth/<dest_dir>/<repo>` (default `tools`), or fast-forward update an existing checkout (`git pull --ff-only origin`). Optional `ref` pins a branch, tag, or 40-char SHA. | `github.com` via `git` |
 | `zoth_bridge_post` | POST a structured JSON broadcast (`content` <= 64 KiB + `metadata`: `sender`, `recipient`, `topic` <= 128 chars) to the local Sovereign Agent Bridge (`http://127.0.0.1:8102/api/broadcast` or loopback override). | loopback only (no proxies, no redirects) |
@@ -91,7 +91,7 @@ Broadcast a status update to the Sovereign Agent Bridge on topic catalog-sync.
       "version": "2.1.0",
       "execution_type": "local_cli",
       "local_port": 8190,
-      "studio_url": "https://zoth.nullai.tech/tools/zoth-bot-os/",
+      "studio_url": "https://zoth.tech/tools/zoth-bot-os/",
       "github": "https://github.com/1nc0gn30/zoth-bot-os",
       "published": true,
       "source_owner": "1nc0gn30",
@@ -179,7 +179,7 @@ In the Hermes CLI banner:
 
 Search and tool results include `source_owner`, `source_repo`, `third_party`, and `monorepo`:
 
-- `third_party: true`: catalog entry points to a GitHub owner outside `NullAITech` / `1nc0gn30` (currently 0 entries in the bundled 87-tool catalog; `ghidra-mcp-bridge` is a first-party `1nc0gn30` repository inspired by `LaurieWired/GhidraMCP`). When set, `zoth_pull_tool` returns `third_party_repo`; share the GitHub link instead.
+- `third_party: true`: catalog entry points to a GitHub owner outside `NullAITech` / `1nc0gn30` (currently 0 entries in the bundled 88-tool catalog; `ghidra-mcp-bridge` is a first-party `1nc0gn30` repository inspired by `LaurieWired/GhidraMCP`). When set, `zoth_pull_tool` returns `third_party_repo`; share the GitHub link instead.
 - `monorepo: true`: tool lives inside `zoth-studio-v2` or `zoth-os`, so pulling clones the parent repository.
 - `pull_command`: populated only for published `NullAITech` repos supported by `npx @nullaitech/zoth pull <repo>`.
 
@@ -212,7 +212,7 @@ The sync script keeps only public fields (`id`, `name`, `category`, `description
   - `zoth_ecosystem_targets` / `zoth_growth_directories`: existence-only checks on workspace paths, `robots.txt`/`sitemap.xml`/`llms.txt`, and submission pack files under `ZOTH_WORKSPACE_ROOT` / `ZOTH_WORLD_DIR` / `ZOTH_GROWTH_HUB_DIR` (zero file content reads).
   - Standalone `bin/hermes-gateway`: stats `<HERMES_HOME>/state.db` size, checks `<HERMES_HOME>/gateway.sock`, and reads bounded (<= 256 KiB, non-symlink) non-secret platform/profile states from `<HERMES_HOME>/gateway_state.json`.
 - **Network boundaries:**
-  - `zoth_studio_tool` with `check_live=true` (default `false`) sends one HTTPS GET (8 s timeout, at most 2 same-origin redirects) to `https://zoth.nullai.tech/tools/<id>/`.
+  - `zoth_studio_tool` with `check_live=true` (default `false`) sends one HTTPS GET (8 s timeout, at most 2 same-origin redirects) to `https://zoth.tech/tools/<id>/`.
   - `zoth_status` and `zoth_bridge_post` strictly enforce loopback hosts (`127.0.0.1`, `localhost` verified to loopback IPs, `::1`), reject URL userinfo/control chars, bypass `HTTP_PROXY`/`HTTPS_PROXY`, refuse all HTTP redirects, and cap response reads at 64 KiB within a wall-clock deadline.
   - `zoth_pull_tool` clones/fetches from `https://github.com/<owner>/<repo>.git` only for published catalog entries owned by `NullAITech` or `1nc0gn30`.
 - **Filesystem writes, credentials, telemetry, and updates:**
@@ -237,6 +237,10 @@ hermes-gateway doctor            # Read-only passthrough to `hermes doctor`
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for full release notes.
+
+### 1.4.2
+- Restricted numeric `service` filtering in `zoth_status` to known `SERVICES` ports or catalog-declared `local_port` entries (`#169103`).
+- Updated Zoth Studio, ZothOS, ZothOS Lite, and ZothNet links to canonical `https://zoth.tech` routes.
 
 ### 1.4.1
 

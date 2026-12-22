@@ -4,6 +4,11 @@ All notable changes to **hermes-zoth** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-12-22
+
+- Restricted numeric `service` filtering in `zoth_status` to known `SERVICES` ports or catalog-declared `local_port` entries (per maintainer review note on NousResearch/hermes-agent#169103).
+- Updated Zoth Studio, ZothOS, ZothOS Lite, and ZothNet URLs from `*.nullai.tech` to canonical `https://zoth.tech` routes (`sync_catalog.py`, `tools.py`, `schemas.py`, `data/studio_tools.json`, docs, and tests).
+
 ## [1.4.1] - 2026-12-14
 
 ### Added

@@ -21,8 +21,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-STUDIO_BASE = "https://zoth.nullai.tech"
-PLUGIN_VERSION = "1.4.1"
+STUDIO_BASE = "https://zoth.tech"
+PLUGIN_VERSION = "1.4.2"
 _CATALOG_PATH = Path(__file__).parent / "data" / "studio_tools.json"
 _catalog_lock = threading.Lock()
 _catalog: list[dict[str, Any]] | None = None
@@ -685,7 +685,7 @@ def studio_tool(args: dict, **kwargs) -> str:
         if args.get("check_live"):
             studio_url = str(t.get("studio_url") or "")
             if not _is_allowed_studio_url(studio_url):
-                res["live_status"] = "refused: studio_url outside zoth.nullai.tech"
+                res["live_status"] = "refused: studio_url outside zoth.tech"
             else:
                 try:
                     req = urllib.request.Request(studio_url, headers={"User-Agent": "hermes-zoth-plugin"})
@@ -996,7 +996,17 @@ def _select_services(service_filter: Any) -> tuple[list[tuple[str, int, str]], s
         matched = [s for s in SERVICES if s[1] == port]
         if matched:
             return matched, None
-        return [(f"Loopback service (:{port})", port, "/health")], None
+        # Allow catalog tools that explicitly declare this loopback port (per #169103)
+        try:
+            for item in _tools():
+                if isinstance(item.get("local_port"), int) and item["local_port"] == port:
+                    return [(item["name"], port, "/health")], None
+        except (OSError, ValueError):
+            pass
+        return [], _err(
+            "bad_argument",
+            f"unknown service port {port}; pass a known ZOTHOS service or catalog local_port",
+        )
     low = raw.lower()
     matched = [s for s in SERVICES if low in s[0].lower()]
     if matched:
@@ -1537,17 +1547,17 @@ ECOSYSTEM_PRODUCTS = [
     {
         "id": "zothos",
         "name": "ZOTHOS (Sovereign Debian 13 AI Workstation OS)",
-        "domain": "https://zothos.nullai.tech",
+        "domain": "https://zoth.tech/os",
         "github": "https://github.com/1nc0gn30/zoth-os",
         "website_github": "https://github.com/1nc0gn30/zoth-os-website",
         "workspace_repos": ["zoth-os", "zoth-os-website"],
         "public_relpath": "zoth-os-website/public",
-        "focus": "Debian 13 Trixie Live ISO, KDE Plasma 6 + XFCE4 workstation, pre-wired local daemons (:8094-:8106, :8161, :8190, :8192), CLI binaries, and zothos.nullai.tech website.",
+        "focus": "Debian 13 Trixie Live ISO, KDE Plasma 6 + XFCE4 workstation, pre-wired local daemons (:8094-:8106, :8161, :8190, :8192), CLI binaries, and zoth.tech/os website.",
     },
     {
         "id": "zothos-lite",
         "name": "ZOTHOS Lite (Portable Browser & Sovereign OS)",
-        "domain": "https://zothos-lite.nullai.tech",
+        "domain": "https://zoth.tech/lite",
         "github": "https://github.com/1nc0gn30/zothos-lite",
         "workspace_repos": ["zothos-lite"],
         "public_relpath": "zothos-lite/public",
@@ -1556,21 +1566,21 @@ ECOSYSTEM_PRODUCTS = [
     {
         "id": "zothnet",
         "name": "ZothNet (Zero-Cloud Mesh & Encrypted Network)",
-        "domain": "https://zothnet.nullai.tech",
+        "domain": "https://zoth.tech/net",
         "github": "https://github.com/1nc0gn30/zothnet",
         "website_github": "https://github.com/1nc0gn30/zothnet-website",
         "workspace_repos": ["zothnet", "zothnet-website", "zothnet-android"],
         "public_relpath": "zothnet-website/public",
-        "focus": "Encrypted P2P mesh networking, node discovery, agent transport, Android companion app, and zothnet.nullai.tech portal.",
+        "focus": "Encrypted P2P mesh networking, node discovery, agent transport, Android companion app, and zoth.tech/net portal.",
     },
     {
         "id": "zoth-studio",
-        "name": "Zoth Studio v2 (87 Open-Access In-Browser & Local Tools)",
-        "domain": "https://zoth.nullai.tech",
+        "name": "Zoth Studio v2 (88 Open-Access In-Browser & Local Tools)",
+        "domain": "https://zoth.tech",
         "github": "https://github.com/1nc0gn30/zoth-studio-v2",
         "workspace_repos": ["zoth-studio-v2"],
         "public_relpath": "zoth-studio-v2/public",
-        "focus": "87 free, open-access in-browser, local CLI, and local-daemon developer, security, AEO/SEO, media, and AI agent safety tools with local daemon bridges and zero paywalls.",
+        "focus": "88 free, open-access in-browser, local CLI, and local-daemon developer, security, AEO/SEO, media, and AI agent safety tools with local daemon bridges and zero paywalls.",
     },
     {
         "id": "1nc0gn30",
@@ -1934,7 +1944,7 @@ def slash_command(raw_args: str = "") -> str:
             "Zoth Studio + ZOTHOS Plugin (/zoth)\n"
             "  /zoth status [service]     Probe local ZOTHOS loopback services & hermes-gateway\n"
             "  /zoth doctor               Show plugin version, catalog count, settings & probe summary\n"
-            "  /zoth search <query>       Search the 87-tool Zoth Studio catalog\n"
+            "  /zoth search <query>       Search the 88-tool Zoth Studio catalog\n"
             "  /zoth tool <id>            Show details & Studio URL for one tool\n"
             "  /zoth ecosystem [product]  Inspect the 6 Zoth/NullAI ecosystem targets\n"
             "  /zoth growth [type]        List launch directories & awesome-lists"

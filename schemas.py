@@ -3,7 +3,7 @@
 STUDIO_SEARCH = {
     "name": "zoth_studio_search",
     "description": (
-        "Find tools in Zoth Studio (https://zoth.nullai.tech), a free, open-access collection of "
+        "Find tools in Zoth Studio (https://zoth.tech), a free, open-access collection of "
         "87 in-browser, local CLI, and local-daemon developer, security, agent-safety, media, and "
         "creator tools by NullAITech. Offline: searches a bundled catalog. Returns id, name, "
         "category, description, version, execution_type, local_port, Studio page URL, GitHub "
@@ -56,7 +56,7 @@ STUDIO_TOOL = {
         "(from zoth_studio_search): Studio URL, GitHub repo, execution_type, local_port, "
         "`npx @nullaitech/zoth pull <repo>` command (NullAITech repos only), and source flags "
         "(source_owner, source_repo, third_party, monorepo). check_live=true makes one HTTPS GET "
-        "request to zoth.nullai.tech (at most 2 same-origin HTTPS redirects). Unknown ids return "
+        "request to zoth.tech (at most 2 same-origin HTTPS redirects). Unknown ids return "
         "did_you_mean suggestions."
     ),
     "parameters": {

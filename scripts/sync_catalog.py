@@ -27,7 +27,7 @@ import urllib.request
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "studio_tools.json"
-BASE = "https://zoth.nullai.tech/tools/"
+BASE = "https://zoth.tech/tools/"
 GENERIC_TITLE = "Pantheon Matrix"  # the Studio home title, served for unknown routes
 FIELDS = ("id", "name", "category", "description", "version", "github")
 VALID_EXEC_TYPES = frozenset({"browser", "local_cli", "local-daemon", "webgpu", "hybrid"})
@@ -146,7 +146,7 @@ def _normalize_github_url(url: str) -> str:
 
 def page_ok(url: str) -> bool:
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname != "zoth.nullai.tech" or not parsed.path.startswith("/tools/"):
+    if parsed.scheme != "https" or parsed.hostname != "zoth.tech" or not parsed.path.startswith("/tools/"):
         return False
     for _ in range(2):
         try:

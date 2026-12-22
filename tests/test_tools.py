@@ -101,7 +101,7 @@ def test_search_and_tool():
     assert r["results"][0]["execution_type"] == "browser"
     assert r["results"][0]["local_port"] == 8101
     t = json.loads(tools.studio_tool({"tool_id": "regex-droid-builder"}))
-    assert t["studio_url"] == "https://zoth.nullai.tech/tools/regex-droid-builder/"
+    assert t["studio_url"] == "https://zoth.tech/tools/regex-droid-builder/"
     assert t["local_port"] == 8101
     assert "error" in json.loads(tools.studio_tool({"tool_id": "nope"}))
 
@@ -133,7 +133,7 @@ def test_pull_rejects_unpublished(tmp_path, monkeypatch):
     r = json.loads(tools.pull_tool({"tool_id": "anderson-security-sentinel"}))
     assert r["ok"] is False
     assert r["error"]["code"] == "not_published"
-    assert r["error"]["studio_url"].startswith("https://zoth.nullai.tech/tools/")
+    assert r["error"]["studio_url"].startswith("https://zoth.tech/tools/")
 
 
 _PUBLISHED = "osint-scout-skill"
@@ -692,7 +692,7 @@ def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
         "version": "1.0.0",
         "github": "https://github.com/external-org/ext-tool",
         "published": True,
-        "studio_url": "https://zoth.nullai.tech/tools/ext-third-party-demo/",
+        "studio_url": "https://zoth.tech/tools/ext-third-party-demo/",
     }
     orig_find = tools._find
     monkeypatch.setattr(tools, "_find", lambda tid: fake_tp if tid == "ext-third-party-demo" else orig_find(tid))
@@ -738,6 +738,8 @@ def test_status_total_timeout_and_service_filter(monkeypatch):
     assert r_cat["ok"] is True and r_cat["services"][0]["port"] == 8192
 
     assert json.loads(tools.status({"service": "nonexistent_svc_xyz"}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.status({"service": 9999, "include_gateway": False}))["error"]["code"] == "bad_argument"
+    assert json.loads(tools.status({"service": "8192", "include_gateway": False}))["ok"] is True
     assert json.loads(tools.status({"include_gateway": "yes"}))["error"]["code"] == "bad_argument"
 
 
@@ -770,17 +772,17 @@ def test_check_live_refuses_cross_host_and_downgrade_redirects_and_live_http(mon
     import urllib.request as ur
 
     h = tools._SameHostRedirect()
-    req = ur.Request("https://zoth.nullai.tech/tools/x/")
+    req = ur.Request("https://zoth.tech/tools/x/")
     for bad_target in (
         "https://evil.example/",
-        "http://zoth.nullai.tech/tools/x/",
+        "http://zoth.tech/tools/x/",
         "//evil.example/x",
-        "https://zoth.nullai.tech:8443/x",
-        "https://zoth.nullai.tech@evil.example/x",
+        "https://zoth.tech:8443/x",
+        "https://zoth.tech@evil.example/x",
     ):
         with pytest.raises(tools.urllib.error.URLError):
             h.redirect_request(req, None, 302, "Found", {}, bad_target)
-    assert h.redirect_request(req, None, 302, "Found", {}, "https://zoth.nullai.tech/tools/x") is not None
+    assert h.redirect_request(req, None, 302, "Found", {}, "https://zoth.tech/tools/x") is not None
     assert h.redirect_request(req, None, 302, "Found", {}, "/tools/x") is not None
 
     class H(BaseHTTPRequestHandler):
@@ -838,7 +840,7 @@ def test_check_live_refuses_tampered_studio_url(monkeypatch):
 
 def test_z12_catalog_cache_invalidation_corrupt_and_concurrency(tmp_path, monkeypatch):
     test_catalog = tmp_path / "studio_tools.json"
-    t1 = [{"id": "t1", "name": "Tool 1", "category": "Test", "description": "D1", "published": True, "github": "https://github.com/1nc0gn30/t1", "studio_url": "https://zoth.nullai.tech/tools/t1/", "version": "1.0.0"}]
+    t1 = [{"id": "t1", "name": "Tool 1", "category": "Test", "description": "D1", "published": True, "github": "https://github.com/1nc0gn30/t1", "studio_url": "https://zoth.tech/tools/t1/", "version": "1.0.0"}]
     test_catalog.write_text(json.dumps(t1), encoding="utf-8")
     monkeypatch.setattr(tools, "_CATALOG_PATH", test_catalog)
     monkeypatch.setattr(tools, "_catalog", None)
@@ -847,7 +849,7 @@ def test_z12_catalog_cache_invalidation_corrupt_and_concurrency(tmp_path, monkey
 
     assert len(tools._tools()) == 1
 
-    t2 = t1 + [{"id": "t2", "name": "Tool 2", "category": "Test", "description": "D2", "published": True, "github": "https://github.com/1nc0gn30/t2", "studio_url": "https://zoth.nullai.tech/tools/t2/", "version": "1.0.0"}]
+    t2 = t1 + [{"id": "t2", "name": "Tool 2", "category": "Test", "description": "D2", "published": True, "github": "https://github.com/1nc0gn30/t2", "studio_url": "https://zoth.tech/tools/t2/", "version": "1.0.0"}]
     test_catalog.write_text(json.dumps(t2), encoding="utf-8")
     os.utime(test_catalog, (test_catalog.stat().st_atime + 10, test_catalog.stat().st_mtime + 10))
     assert len(tools._tools()) == 2
@@ -892,14 +894,14 @@ def test_bundled_catalog_has_no_personal_data():
     assert not re.search(r"ghp_|github_pat_|sk-[A-Za-z0-9]{16}|AKIA[0-9A-Z]{16}|xox[bp]-", text)
     rows = json.loads(text)
     assert len({r["id"] for r in rows}) == len(rows)
-    assert all(r["studio_url"].startswith("https://zoth.nullai.tech/tools/") for r in rows)
+    assert all(r["studio_url"].startswith("https://zoth.tech/tools/") for r in rows)
 
 
 def test_catalog_integrity():
     rows = json.loads((ROOT / "data" / "studio_tools.json").read_text(encoding="utf-8"))
-    assert len(rows) == 87
+    assert len(rows) == 88
     by_id = {r["id"]: r for r in rows}
-    assert len(by_id) == 87
+    assert len(by_id) == 88
 
     valid_exec_types = {"browser", "local_cli", "local-daemon", "webgpu", "hybrid"}
     for r in rows:
@@ -908,7 +910,7 @@ def test_catalog_integrity():
         port = r["local_port"]
         assert port is None or (isinstance(port, int) and 1 <= port <= 65535), (r["id"], port)
         assert isinstance(r["published"], bool)
-        assert r["studio_url"] == f"https://zoth.nullai.tech/tools/{r['id']}/"
+        assert r["studio_url"] == f"https://zoth.tech/tools/{r['id']}/"
 
     assert by_id["zoth-bot-os"]["local_port"] == 8190
     assert by_id["zoth-bot-os"]["execution_type"] == "local_cli"
@@ -1223,7 +1225,7 @@ def test_slash_command_read_only_routes(monkeypatch):
     assert "ZOTHOS loopback status" in tools.slash_command("status")
     assert "Zoth Studio + ZOTHOS Doctor" in tools.slash_command("doctor")
     assert "regex-droid-builder" in tools.slash_command("search regex")
-    assert "zoth.nullai.tech/tools/zoth-autobot/" in tools.slash_command("tool zoth-autobot")
+    assert "zoth.tech/tools/zoth-autobot/" in tools.slash_command("tool zoth-autobot")
     assert "zoth-studio" in tools.slash_command("ecosystem")
     assert "awesome-list" in tools.slash_command("growth awesome-list")
     assert "Unknown /zoth subcommand" in tools.slash_command("bogus")
@@ -1447,9 +1449,9 @@ def test_slash_command_doctor_read_only_and_settings(tmp_path, monkeypatch):
     assert not hermes_home.exists()
 
     assert f"plugin_version: {tools.PLUGIN_VERSION}" in out
-    assert "1.4.1" in out
-    assert "87 tools" in out
-    assert "studio_base_url: https://zoth.nullai.tech" in out
+    assert "1.4.2" in out
+    assert "88 tools" in out
+    assert "studio_base_url: https://zoth.tech" in out
     assert "bridge_url: http://127.0.0.1:8102/api/broadcast (loopback: ok)" in out
     assert "status_timeout_s: 2.5s" in out
     assert "enabled: true (context: bound)" in out
@@ -1599,7 +1601,7 @@ def test_thread_safe_concurrent_tool_calls(tmp_path, monkeypatch):
             barrier.wait(timeout=5.0)
             for _ in range(6):
                 s = json.loads(tools.studio_search({"query": "bot", "limit": 5}))
-                assert s["ok"] is True and s["total_catalog"] == 87
+                assert s["ok"] is True and s["total_catalog"] == 88
 
                 t = json.loads(tools.studio_tool({"tool_id": "zoth-autobot"}))
                 assert t["ok"] is True and t["local_port"] == 8192
@@ -1619,7 +1621,7 @@ def test_thread_safe_concurrent_tool_calls(tmp_path, monkeypatch):
 
                 if idx % 3 == 0:
                     doc = tools.slash_command("doctor")
-                    assert tools.PLUGIN_VERSION in doc and "87 tools" in doc
+                    assert tools.PLUGIN_VERSION in doc and "88 tools" in doc
         except Exception as exc:  # noqa: BLE001
             with err_lock:
                 errors.append(exc)

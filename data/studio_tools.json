@@ -9,7 +9,7 @@
   "execution_type": "local_cli",
   "local_port": 8161,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-memory-vault/"
+  "studio_url": "https://zoth.tech/tools/zoth-memory-vault/"
  },
  {
   "id": "pixel-cast",
@@ -21,7 +21,7 @@
   "execution_type": "local_cli",
   "local_port": 8148,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/pixel-cast/"
+  "studio_url": "https://zoth.tech/tools/pixel-cast/"
  },
  {
   "id": "aether-observatory",
@@ -33,7 +33,7 @@
   "execution_type": "local_cli",
   "local_port": 8160,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/aether-observatory/"
+  "studio_url": "https://zoth.tech/tools/aether-observatory/"
  },
  {
   "id": "adytum-alchemist-ai-workflow",
@@ -45,7 +45,7 @@
   "execution_type": "local_cli",
   "local_port": 8135,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/adytum-alchemist-ai-workflow/"
+  "studio_url": "https://zoth.tech/tools/adytum-alchemist-ai-workflow/"
  },
  {
   "id": "azoth-local-agent",
@@ -57,7 +57,7 @@
   "execution_type": "local_cli",
   "local_port": 8136,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/azoth-local-agent/"
+  "studio_url": "https://zoth.tech/tools/azoth-local-agent/"
  },
  {
   "id": "sovereign-agent-bridge",
@@ -69,7 +69,7 @@
   "execution_type": "local_cli",
   "local_port": 8102,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/sovereign-agent-bridge/"
+  "studio_url": "https://zoth.tech/tools/sovereign-agent-bridge/"
  },
  {
   "id": "neuro-memory-daemon",
@@ -81,7 +81,7 @@
   "execution_type": "local_cli",
   "local_port": 8094,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/neuro-memory-daemon/"
+  "studio_url": "https://zoth.tech/tools/neuro-memory-daemon/"
  },
  {
   "id": "zoth-os",
@@ -93,7 +93,7 @@
   "execution_type": "local_cli",
   "local_port": 8137,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-os/"
+  "studio_url": "https://zoth.tech/tools/zoth-os/"
  },
  {
   "id": "vector-search-engine",
@@ -105,7 +105,7 @@
   "execution_type": "browser",
   "local_port": 8121,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/vector-search-engine/"
+  "studio_url": "https://zoth.tech/tools/vector-search-engine/"
  },
  {
   "id": "deepsearch-research-agent",
@@ -117,7 +117,7 @@
   "execution_type": "browser",
   "local_port": 8122,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/deepsearch-research-agent/"
+  "studio_url": "https://zoth.tech/tools/deepsearch-research-agent/"
  },
  {
   "id": "promptmaster-studio",
@@ -129,7 +129,7 @@
   "execution_type": "browser",
   "local_port": 8123,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/promptmaster-studio/"
+  "studio_url": "https://zoth.tech/tools/promptmaster-studio/"
  },
  {
   "id": "hexstrike-arsenal",
@@ -141,7 +141,7 @@
   "execution_type": "local_cli",
   "local_port": 8138,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/hexstrike-arsenal/"
+  "studio_url": "https://zoth.tech/tools/hexstrike-arsenal/"
  },
  {
   "id": "envguard-secrets-vault",
@@ -153,7 +153,7 @@
   "execution_type": "browser",
   "local_port": 8088,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/envguard-secrets-vault/"
+  "studio_url": "https://zoth.tech/tools/envguard-secrets-vault/"
  },
  {
   "id": "jwt-inspector-guard",
@@ -165,7 +165,7 @@
   "execution_type": "browser",
   "local_port": 8124,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/jwt-inspector-guard/"
+  "studio_url": "https://zoth.tech/tools/jwt-inspector-guard/"
  },
  {
   "id": "payload-entropy-studio",
@@ -177,7 +177,7 @@
   "execution_type": "browser",
   "local_port": 8080,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/payload-entropy-studio/"
+  "studio_url": "https://zoth.tech/tools/payload-entropy-studio/"
  },
  {
   "id": "web-security-guard",
@@ -189,7 +189,7 @@
   "execution_type": "browser",
   "local_port": 8125,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/web-security-guard/"
+  "studio_url": "https://zoth.tech/tools/web-security-guard/"
  },
  {
   "id": "polyglot-framework-exporter",
@@ -201,7 +201,7 @@
   "execution_type": "browser",
   "local_port": 8126,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/polyglot-framework-exporter/"
+  "studio_url": "https://zoth.tech/tools/polyglot-framework-exporter/"
  },
  {
   "id": "aeo-graph-engine",
@@ -213,7 +213,7 @@
   "execution_type": "browser",
   "local_port": 8127,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/aeo-graph-engine/"
+  "studio_url": "https://zoth.tech/tools/aeo-graph-engine/"
  },
  {
   "id": "cwv-speed-engine",
@@ -225,7 +225,7 @@
   "execution_type": "browser",
   "local_port": 8128,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/cwv-speed-engine/"
+  "studio_url": "https://zoth.tech/tools/cwv-speed-engine/"
  },
  {
   "id": "vision-gesture-control",
@@ -237,7 +237,7 @@
   "execution_type": "browser",
   "local_port": 8089,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/vision-gesture-control/"
+  "studio_url": "https://zoth.tech/tools/vision-gesture-control/"
  },
  {
   "id": "vaelor-network",
@@ -249,7 +249,7 @@
   "execution_type": "local_cli",
   "local_port": 8140,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/vaelor-network/"
+  "studio_url": "https://zoth.tech/tools/vaelor-network/"
  },
  {
   "id": "subsweep-lead-scanner",
@@ -261,7 +261,7 @@
   "execution_type": "browser",
   "local_port": 8090,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/subsweep-lead-scanner/"
+  "studio_url": "https://zoth.tech/tools/subsweep-lead-scanner/"
  },
  {
   "id": "omnipost-social-engine",
@@ -273,7 +273,7 @@
   "execution_type": "browser",
   "local_port": 8091,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/omnipost-social-engine/"
+  "studio_url": "https://zoth.tech/tools/omnipost-social-engine/"
  },
  {
   "id": "cron-rhythm-studio",
@@ -285,7 +285,7 @@
   "execution_type": "browser",
   "local_port": 5174,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/cron-rhythm-studio/"
+  "studio_url": "https://zoth.tech/tools/cron-rhythm-studio/"
  },
  {
   "id": "certpath-roadmap-studio",
@@ -297,7 +297,7 @@
   "execution_type": "browser",
   "local_port": 8093,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/certpath-roadmap-studio/"
+  "studio_url": "https://zoth.tech/tools/certpath-roadmap-studio/"
  },
  {
   "id": "pwa-manifest-builder",
@@ -309,7 +309,7 @@
   "execution_type": "browser",
   "local_port": 8100,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/pwa-manifest-builder/"
+  "studio_url": "https://zoth.tech/tools/pwa-manifest-builder/"
  },
  {
   "id": "regex-droid-builder",
@@ -321,7 +321,7 @@
   "execution_type": "browser",
   "local_port": 8101,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/regex-droid-builder/"
+  "studio_url": "https://zoth.tech/tools/regex-droid-builder/"
  },
  {
   "id": "schema-illustrator-studio",
@@ -333,7 +333,7 @@
   "execution_type": "browser",
   "local_port": 8099,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/schema-illustrator-studio/"
+  "studio_url": "https://zoth.tech/tools/schema-illustrator-studio/"
  },
  {
   "id": "zoth-webgen",
@@ -345,7 +345,7 @@
   "execution_type": "local_cli",
   "local_port": 5173,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-webgen/"
+  "studio_url": "https://zoth.tech/tools/zoth-webgen/"
  },
  {
   "id": "zoth-swarm-multiplexer",
@@ -357,7 +357,7 @@
   "execution_type": "local_cli",
   "local_port": 8141,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-swarm-multiplexer/"
+  "studio_url": "https://zoth.tech/tools/zoth-swarm-multiplexer/"
  },
  {
   "id": "webmcp-protocol-inspector",
@@ -369,7 +369,7 @@
   "execution_type": "webgpu",
   "local_port": 8142,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/webmcp-protocol-inspector/"
+  "studio_url": "https://zoth.tech/tools/webmcp-protocol-inspector/"
  },
  {
   "id": "anderson-security-sentinel",
@@ -381,7 +381,7 @@
   "execution_type": "local-daemon",
   "local_port": 8103,
   "published": false,
-  "studio_url": "https://zoth.nullai.tech/tools/anderson-security-sentinel/"
+  "studio_url": "https://zoth.tech/tools/anderson-security-sentinel/"
  },
  {
   "id": "badge3d-coin-generator",
@@ -393,7 +393,7 @@
   "execution_type": "hybrid",
   "local_port": 8084,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/badge3d-coin-generator/"
+  "studio_url": "https://zoth.tech/tools/badge3d-coin-generator/"
  },
  {
   "id": "robots-txt-auditor",
@@ -405,7 +405,7 @@
   "execution_type": "browser",
   "local_port": 8086,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/robots-txt-auditor/"
+  "studio_url": "https://zoth.tech/tools/robots-txt-auditor/"
  },
  {
   "id": "city-desk",
@@ -417,7 +417,7 @@
   "execution_type": "browser",
   "local_port": 8087,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/city-desk/"
+  "studio_url": "https://zoth.tech/tools/city-desk/"
  },
  {
   "id": "agent-egress-sentinel",
@@ -429,7 +429,7 @@
   "execution_type": "local-daemon",
   "local_port": 8095,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-egress-sentinel/"
+  "studio_url": "https://zoth.tech/tools/agent-egress-sentinel/"
  },
  {
   "id": "agent-mock-twin",
@@ -441,7 +441,7 @@
   "execution_type": "local-daemon",
   "local_port": 8097,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-mock-twin/"
+  "studio_url": "https://zoth.tech/tools/agent-mock-twin/"
  },
  {
   "id": "agent-prompt-firewall",
@@ -453,7 +453,7 @@
   "execution_type": "local-daemon",
   "local_port": 8098,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-prompt-firewall/"
+  "studio_url": "https://zoth.tech/tools/agent-prompt-firewall/"
  },
  {
   "id": "wcag-contrast-guard",
@@ -465,7 +465,7 @@
   "execution_type": "browser",
   "local_port": 8150,
   "published": false,
-  "studio_url": "https://zoth.nullai.tech/tools/wcag-contrast-guard/"
+  "studio_url": "https://zoth.tech/tools/wcag-contrast-guard/"
  },
  {
   "id": "agent-flight-recorder",
@@ -477,7 +477,7 @@
   "execution_type": "local-daemon",
   "local_port": 8104,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-flight-recorder/"
+  "studio_url": "https://zoth.tech/tools/agent-flight-recorder/"
  },
  {
   "id": "agent-capsule-jail",
@@ -489,7 +489,7 @@
   "execution_type": "local-daemon",
   "local_port": 8105,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-capsule-jail/"
+  "studio_url": "https://zoth.tech/tools/agent-capsule-jail/"
  },
  {
   "id": "agent-policy-auditor",
@@ -501,7 +501,7 @@
   "execution_type": "local-daemon",
   "local_port": 8106,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-policy-auditor/"
+  "studio_url": "https://zoth.tech/tools/agent-policy-auditor/"
  },
  {
   "id": "etsy-pod-forge",
@@ -513,7 +513,7 @@
   "execution_type": "browser",
   "local_port": 8107,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/etsy-pod-forge/"
+  "studio_url": "https://zoth.tech/tools/etsy-pod-forge/"
  },
  {
   "id": "etsy-connector",
@@ -525,7 +525,7 @@
   "execution_type": "browser",
   "local_port": 8108,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/etsy-connector/"
+  "studio_url": "https://zoth.tech/tools/etsy-connector/"
  },
  {
   "id": "mcp-lens",
@@ -537,7 +537,7 @@
   "execution_type": "browser",
   "local_port": 8109,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/mcp-lens/"
+  "studio_url": "https://zoth.tech/tools/mcp-lens/"
  },
  {
   "id": "agent-budget-sentinel",
@@ -549,7 +549,7 @@
   "execution_type": "hybrid",
   "local_port": 8110,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-budget-sentinel/"
+  "studio_url": "https://zoth.tech/tools/agent-budget-sentinel/"
  },
  {
   "id": "agent-gods-eye",
@@ -561,7 +561,7 @@
   "execution_type": "local-daemon",
   "local_port": 8112,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-gods-eye/"
+  "studio_url": "https://zoth.tech/tools/agent-gods-eye/"
  },
  {
   "id": "shopify-connector",
@@ -573,7 +573,7 @@
   "execution_type": "browser",
   "local_port": 8113,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/shopify-connector/"
+  "studio_url": "https://zoth.tech/tools/shopify-connector/"
  },
  {
   "id": "printify-connector",
@@ -585,7 +585,7 @@
   "execution_type": "browser",
   "local_port": 8115,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/printify-connector/"
+  "studio_url": "https://zoth.tech/tools/printify-connector/"
  },
  {
   "id": "gelato-connector",
@@ -597,7 +597,7 @@
   "execution_type": "browser",
   "local_port": 8116,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/gelato-connector/"
+  "studio_url": "https://zoth.tech/tools/gelato-connector/"
  },
  {
   "id": "agent-voice-call",
@@ -609,7 +609,7 @@
   "execution_type": "local-daemon",
   "local_port": 8114,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/agent-voice-call/"
+  "studio_url": "https://zoth.tech/tools/agent-voice-call/"
  },
  {
   "id": "pod-smart-router",
@@ -621,7 +621,7 @@
   "execution_type": "browser",
   "local_port": 8117,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/pod-smart-router/"
+  "studio_url": "https://zoth.tech/tools/pod-smart-router/"
  },
  {
   "id": "digital-asset-forge",
@@ -633,7 +633,7 @@
   "execution_type": "browser",
   "local_port": 8118,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/digital-asset-forge/"
+  "studio_url": "https://zoth.tech/tools/digital-asset-forge/"
  },
  {
   "id": "pod-mockup-forge",
@@ -645,7 +645,7 @@
   "execution_type": "browser",
   "local_port": 8119,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/pod-mockup-forge/"
+  "studio_url": "https://zoth.tech/tools/pod-mockup-forge/"
  },
  {
   "id": "pod-margin-sentinel",
@@ -657,7 +657,7 @@
   "execution_type": "browser",
   "local_port": 8120,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/pod-margin-sentinel/"
+  "studio_url": "https://zoth.tech/tools/pod-margin-sentinel/"
  },
  {
   "id": "audiocipher-stego-engine",
@@ -669,7 +669,7 @@
   "execution_type": "hybrid",
   "local_port": 8096,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/audiocipher-stego-engine/"
+  "studio_url": "https://zoth.tech/tools/audiocipher-stego-engine/"
  },
  {
   "id": "cyber-turtle-studio",
@@ -681,7 +681,7 @@
   "execution_type": "browser",
   "local_port": 8129,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/cyber-turtle-studio/"
+  "studio_url": "https://zoth.tech/tools/cyber-turtle-studio/"
  },
  {
   "id": "datamosh-glitch-studio",
@@ -693,7 +693,7 @@
   "execution_type": "browser",
   "local_port": 8081,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/datamosh-glitch-studio/"
+  "studio_url": "https://zoth.tech/tools/datamosh-glitch-studio/"
  },
  {
   "id": "nexus-3d-scene-studio",
@@ -705,7 +705,7 @@
   "execution_type": "browser",
   "local_port": 8082,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/nexus-3d-scene-studio/"
+  "studio_url": "https://zoth.tech/tools/nexus-3d-scene-studio/"
  },
  {
   "id": "ufo-sacred-geometry",
@@ -717,7 +717,7 @@
   "execution_type": "browser",
   "local_port": 8083,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/ufo-sacred-geometry/"
+  "studio_url": "https://zoth.tech/tools/ufo-sacred-geometry/"
  },
  {
   "id": "likeness-desk",
@@ -729,7 +729,7 @@
   "execution_type": "local_cli",
   "local_port": 9395,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/likeness-desk/"
+  "studio_url": "https://zoth.tech/tools/likeness-desk/"
  },
  {
   "id": "osint-scout-skill",
@@ -741,7 +741,7 @@
   "execution_type": "browser",
   "local_port": 8085,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/osint-scout-skill/"
+  "studio_url": "https://zoth.tech/tools/osint-scout-skill/"
  },
  {
   "id": "zoth-osint",
@@ -753,7 +753,7 @@
   "execution_type": "hybrid",
   "local_port": 8149,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-osint/"
+  "studio_url": "https://zoth.tech/tools/zoth-osint/"
  },
  {
   "id": "zoth-bolt",
@@ -765,7 +765,7 @@
   "execution_type": "local_cli",
   "local_port": 5173,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-bolt/"
+  "studio_url": "https://zoth.tech/tools/zoth-bolt/"
  },
  {
   "id": "zoth-civilization",
@@ -777,7 +777,7 @@
   "execution_type": "local_cli",
   "local_port": 9393,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-civilization/"
+  "studio_url": "https://zoth.tech/tools/zoth-civilization/"
  },
  {
   "id": "storefront-catalog",
@@ -789,7 +789,7 @@
   "execution_type": "local_cli",
   "local_port": 8143,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/storefront-catalog/"
+  "studio_url": "https://zoth.tech/tools/storefront-catalog/"
  },
  {
   "id": "shodan-surface-sentinel",
@@ -801,7 +801,7 @@
   "execution_type": "local_cli",
   "local_port": 8130,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/shodan-surface-sentinel/"
+  "studio_url": "https://zoth.tech/tools/shodan-surface-sentinel/"
  },
  {
   "id": "ghidra-mcp-bridge",
@@ -813,7 +813,7 @@
   "execution_type": "local_cli",
   "local_port": 8131,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/ghidra-mcp-bridge/"
+  "studio_url": "https://zoth.tech/tools/ghidra-mcp-bridge/"
  },
  {
   "id": "zoth-ascii-magic",
@@ -825,7 +825,7 @@
   "execution_type": "browser",
   "local_port": 8132,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-ascii-magic/"
+  "studio_url": "https://zoth.tech/tools/zoth-ascii-magic/"
  },
  {
   "id": "yara-sigma-forge",
@@ -837,7 +837,7 @@
   "execution_type": "browser",
   "local_port": 8133,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/yara-sigma-forge/"
+  "studio_url": "https://zoth.tech/tools/yara-sigma-forge/"
  },
  {
   "id": "reality-shader-forge",
@@ -849,7 +849,7 @@
   "execution_type": "browser",
   "local_port": 8134,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/reality-shader-forge/"
+  "studio_url": "https://zoth.tech/tools/reality-shader-forge/"
  },
  {
   "id": "producthunt-connector",
@@ -861,7 +861,7 @@
   "execution_type": "local_cli",
   "local_port": 8139,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/producthunt-connector/"
+  "studio_url": "https://zoth.tech/tools/producthunt-connector/"
  },
  {
   "id": "zoth-relay",
@@ -873,7 +873,7 @@
   "execution_type": "local_cli",
   "local_port": 8765,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-relay/"
+  "studio_url": "https://zoth.tech/tools/zoth-relay/"
  },
  {
   "id": "zela-glasses-guide",
@@ -885,7 +885,7 @@
   "execution_type": "browser",
   "local_port": 8144,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zela-glasses-guide/"
+  "studio_url": "https://zoth.tech/tools/zela-glasses-guide/"
  },
  {
   "id": "zoth-bot",
@@ -897,7 +897,7 @@
   "execution_type": "local_cli",
   "local_port": 8146,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-bot/"
+  "studio_url": "https://zoth.tech/tools/zoth-bot/"
  },
  {
   "id": "zoth-bounty",
@@ -909,7 +909,7 @@
   "execution_type": "local_cli",
   "local_port": 9494,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-bounty/"
+  "studio_url": "https://zoth.tech/tools/zoth-bounty/"
  },
  {
   "id": "zoth-scene-foundry",
@@ -921,31 +921,31 @@
   "execution_type": "browser",
   "local_port": 8823,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-scene-foundry/"
+  "studio_url": "https://zoth.tech/tools/zoth-scene-foundry/"
  },
  {
   "id": "zoth-math-pillar",
   "name": "Zoth Math Pillar HUD",
   "category": "Security & Enclave",
-  "description": "Real-time 4-Pillar Mathematical Security & Compute Telemetry HUD (L0 Kernel Hardware, L1 Crypto Vault, L2 Network Enclave, L3 Agent Runtime) with Compact Pill mode, Electron desktop overlay, and Braille TUI.",
-  "version": "2.0.0",
+  "description": "Hyperfocused dual-theme 6+1 AI Mathematical Pillars Lab (Linear Algebra, AdamW Calculus, Shannon Entropy, Hessian, Lyapunov, STDP, BFT + SHA-256 receipts) & Live 4-Pillar Telemetry Observatory with Compact Pill mode, installable PWA (:9995), Electron desktop overlay, and Braille TUI.",
+  "version": "3.0.0",
   "github": "https://github.com/1nc0gn30/zoth-os",
   "execution_type": "local_cli",
   "local_port": 9995,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-math-pillar/"
+  "studio_url": "https://zoth.tech/tools/zoth-math-pillar/"
  },
  {
   "id": "zothos-lite",
-  "name": "ZothOS-Lite v1.2 (Amnesic Monotone OS)",
+  "name": "ZothOS-Lite v1.3 (Amnesic Monotone OS)",
   "category": "Hardware & OS",
-  "description": "Tails-style Amnesic Monotone Security & AI OS (#F7F7F4 / #000000 · Debian 13 Live · toram noswap) supporting 56 curated AI models across 8 providers, interactive onboarding, ZothNet P2P mesh, external USB/cloud persistence, and lightweight media/dev tools on :8145.",
+  "description": "Tails-style Amnesic Monotone Security & AI OS (#F7F7F4 / #000000 · Debian 13 Live · toram noswap) supporting 58 curated AI models across 9 providers, interactive onboarding, ZothNet P2P mesh, external USB/cloud persistence, and lightweight media/dev tools on :8145.",
   "version": "1.3.0",
   "github": "https://github.com/1nc0gn30/zothos-lite",
   "execution_type": "local_cli",
   "local_port": 8145,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zothos-lite/"
+  "studio_url": "https://zoth.tech/tools/zothos-lite/"
  },
  {
   "id": "zothnet",
@@ -957,7 +957,7 @@
   "execution_type": "local_cli",
   "local_port": 9900,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zothnet/"
+  "studio_url": "https://zoth.tech/tools/zothnet/"
  },
  {
   "id": "creatorplaybooks",
@@ -969,19 +969,19 @@
   "execution_type": "browser",
   "local_port": 5185,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/creatorplaybooks/"
+  "studio_url": "https://zoth.tech/tools/creatorplaybooks/"
  },
  {
   "id": "zoth-obsidian-tracker",
   "name": "Zoth Obsidian Tracker",
   "category": "Swarm & Core",
-  "description": "Sovereign Second Brain vault explorer, 5 Ecosystem Pillars, 7-APK Master Roadmap, and 80-tool verification matrix with live screenrecordings on :8151.",
+  "description": "Sovereign Second Brain vault explorer, 5 Ecosystem Pillars, 7-APK Master Roadmap, and 78-tool verification matrix with live screenrecordings on :8151.",
   "version": "1.2.0",
   "github": "https://github.com/1nc0gn30/zoth-obsidian-tracker",
   "execution_type": "local_cli",
   "local_port": 8151,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-obsidian-tracker/"
+  "studio_url": "https://zoth.tech/tools/zoth-obsidian-tracker/"
  },
  {
   "id": "zoth-x-connector",
@@ -993,7 +993,7 @@
   "execution_type": "local_cli",
   "local_port": 8152,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-x-connector/"
+  "studio_url": "https://zoth.tech/tools/zoth-x-connector/"
  },
  {
   "id": "zoth-egregore",
@@ -1005,7 +1005,7 @@
   "execution_type": "local_cli",
   "local_port": 8147,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-egregore/"
+  "studio_url": "https://zoth.tech/tools/zoth-egregore/"
  },
  {
   "id": "zoth-bot-os",
@@ -1017,19 +1017,19 @@
   "execution_type": "local_cli",
   "local_port": 8190,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-bot-os/"
+  "studio_url": "https://zoth.tech/tools/zoth-bot-os/"
  },
  {
   "id": "zoth-autobot",
   "name": "Zoth AutoBot",
   "category": "Swarm & Core",
-  "description": "Context-window Autonomous Bot Governor v4.2.0 (:8192) monitoring Antigravity (AGY), multi-profile Hermes & Meta Muse Code sessions with 134× incremental tail parsing, <8ms warm scans, 5-axis Shannon focus, Bot Fleet Studio (76 synced bots, 100/100 fleet health, Workspace Auto-Harvest, single-bot export/import/clone), native 3-runtime Auto-Router, Full-History Corpus Backfill, 1-click sanitized Context Handoff Briefs, trajectory replay, 60fps launch showreel & /autobot showcase, Chronicle Vault continuity, 9/9 deterministic proofs, and 18 stdio MCP tools.",
-  "version": "4.2.0",
+  "description": "Context-window Autonomous Bot Governor v4.3.0 (:8192) monitoring Antigravity (AGY), multi-profile Hermes & Meta Muse Code sessions with OpenAPI 3.1 (/api/openapi.json · 56 routes), 18 Annotated MCP Tools, 10/10 Doctor, 134× incremental tail parsing, <8ms warm scans, 5-axis Shannon focus, Bot Fleet Studio (76 synced bots, 100/100 fleet health, Workspace Auto-Harvest, single-bot export/import/clone), native 3-runtime Auto-Router, Full-History Corpus Backfill, 1-click sanitized Context Handoff Briefs, trajectory replay, 5-clip /autobot showcase, Chronicle Vault continuity, and 9/9 deterministic proofs.",
+  "version": "4.3.0",
   "github": "https://github.com/1nc0gn30/zoth-autobot",
   "execution_type": "local_cli",
   "local_port": 8192,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-autobot/"
+  "studio_url": "https://zoth.tech/tools/zoth-autobot/"
  },
  {
   "id": "zoth-comfy-foundry",
@@ -1041,6 +1041,18 @@
   "execution_type": "local_cli",
   "local_port": null,
   "published": true,
-  "studio_url": "https://zoth.nullai.tech/tools/zoth-comfy-foundry/"
+  "studio_url": "https://zoth.tech/tools/zoth-comfy-foundry/"
+ },
+ {
+  "id": "zoth-redblue-arena",
+  "name": "Zoth Red/Blue Arena",
+  "category": "Red & Blue Team",
+  "description": "Zoth Red/Blue Team Wing (:8162) uniting a zero-upload browser-local PE32/PE32+ & ELF32/ELF64 Binary Dissector (Shannon entropy, mitigations, strings, CAPA-style ATT&CK capabilities), live Sigma YAML & YARA Detection Forge (Splunk SPL, Elastic KQL, Wazuh XML, SQL transpiler + byte-offset scanner), PCAP/PCAPNG & Zeek Flow/Beacon Analyzer (RITA beacon scoring, DNS tunneling entropy, TLS ClientHello MD5 JA3, Sigma/Suricata rule synthesis), interactive 10×30 MITRE ATT&CK Coverage Matrix with Navigator v4.5 JSON export, loopback ZothOS sensor telemetry, and 7-tool stdio MCP server.",
+  "version": "1.1.0",
+  "github": "https://github.com/1nc0gn30/zoth-redblue-arena",
+  "execution_type": "local_cli",
+  "local_port": 8162,
+  "published": true,
+  "studio_url": "https://zoth.tech/tools/zoth-redblue-arena/"
  }
 ]

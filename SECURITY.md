@@ -24,7 +24,7 @@ All local service probes (`zoth_status`, `/zoth status`, `/zoth doctor`) and Sov
 2. **Malformed URL rejection:** URLs containing embedded userinfo (`@`), whitespace, CR/LF or ASCII control characters, backslashes, fragments, non-`http(s)` schemes, or out-of-range TCP ports are refused before any socket is opened.
 3. **Zero proxies and zero redirects:** Loopback HTTP requests use a dedicated `urllib.request.build_opener(ProxyHandler({}), _NoRedirect)` opener that ignores `HTTP_PROXY` / `HTTPS_PROXY` and refuses all `3xx` redirects.
 4. **Bounded response reads and wall-clock budgets:** HTTP responses are capped at 64 KiB (`PROBE_MAX_BYTES`) within monotonic wall-clock deadlines. Parallel probes in `zoth_status` share a bounded semaphore and configurable timeout (`status_timeout_s` / `ZOTH_STATUS_TIMEOUT_S`, clamped to `0.1`–`60.0` seconds).
-5. **Opt-in Studio live check (`zoth_studio_tool` with `check_live=true`):** Explicitly validates `studio_url` against `https://zoth.nullai.tech/tools/...` and uses `_SameHostRedirect`, allowing at most 2 redirects strictly preserving identical scheme and netloc without userinfo.
+5. **Opt-in Studio live check (`zoth_studio_tool` with `check_live=true`):** Explicitly validates `studio_url` against `https://zoth.tech/tools/...` and uses `_SameHostRedirect`, allowing at most 2 redirects strictly preserving identical scheme and netloc without userinfo.
 
 ## Filesystem Confinement & Git Hardening (`zoth_pull_tool`)
 
