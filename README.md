@@ -92,7 +92,7 @@ Broadcast a status update to the Sovereign Agent Bridge on topic catalog-sync.
       "execution_type": "local_cli",
       "local_port": 8190,
       "studio_url": "https://zoth.tech/tools/zoth-bot-os/",
-      "github": "https://github.com/1nc0gn30/zoth-bot-os",
+      "github": "https://github.com/NullAITech/zoth-bot-os",
       "published": true,
       "source_owner": "1nc0gn30",
       "source_repo": "zoth-bot-os",
