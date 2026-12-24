@@ -191,7 +191,7 @@ Error codes: `unknown_tool` (with `did_you_mean`), `unknown_category`, `bad_argu
 
 ## Keeping the Catalog Current
 
-`data/studio_tools.json` is generated from Zoth Studio's registry (`src/data/toolsData.js` in [1nc0gn30/zoth-studio-v2](https://github.com/NullAITech/zoth-studio-v2), with automatic fallback to `public/api/tools.json`):
+`data/studio_tools.json` is generated from Zoth Studio's registry (`src/data/toolsData.js` in [NullAITech/zoth-studio-v2](https://github.com/NullAITech/zoth-studio-v2), with automatic fallback to `public/api/tools.json`):
 
 ```bash
 python3 scripts/sync_catalog.py --studio ../zoth-studio-v2           # regenerate + verify

@@ -129,8 +129,20 @@ def test_status_detects_local_service(monkeypatch):
 def test_pull_rejects_unpublished(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
-    # Use a genuinely unpublished catalog entry so the not_published branch is exercised
-    r = json.loads(tools.pull_tool({"tool_id": "anderson-security-sentinel"}))
+    # Use a synthetic unpublished entry so mirroring real repos never breaks this test
+    fake_unpub = {
+        "id": "unpub-demo-tool",
+        "name": "Unpublished Demo",
+        "category": "Test",
+        "description": "Unpublished fixture repository",
+        "version": "1.0.0",
+        "github": "https://github.com/NullAITech/unpub-demo-tool",
+        "published": False,
+        "studio_url": "https://zoth.tech/tools/unpub-demo-tool/",
+    }
+    orig_find = tools._find
+    monkeypatch.setattr(tools, "_find", lambda tid: fake_unpub if tid == "unpub-demo-tool" else orig_find(tid))
+    r = json.loads(tools.pull_tool({"tool_id": "unpub-demo-tool"}))
     assert r["ok"] is False
     assert r["error"]["code"] == "not_published"
     assert r["error"]["studio_url"].startswith("https://zoth.tech/tools/")
@@ -683,7 +695,7 @@ def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
     _hermes(tmp_path, monkeypatch)
     _block_git(monkeypatch)
     g = json.loads(tools.studio_tool({"tool_id": "ghidra-mcp-bridge"}))
-    assert g["third_party"] is False and g["pull_command"] is None
+    assert g["third_party"] is False and g["pull_command"] == "npx @nullaitech/zoth pull ghidra-mcp-bridge"
     fake_tp = {
         "id": "ext-third-party-demo",
         "name": "External Demo",
@@ -703,7 +715,7 @@ def test_third_party_and_monorepo_flags(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "_find", orig_find)
     w = json.loads(tools.studio_tool({"tool_id": "azoth-local-agent"}))
     assert w["pull_command"] == "npx @nullaitech/zoth pull azoth-local-agent"
-    assert json.loads(tools.studio_tool({"tool_id": "jwt-inspector-guard"}))["pull_command"] is None
+    assert json.loads(tools.studio_tool({"tool_id": "wcag-contrast-guard"}))["pull_command"] is None
     m = json.loads(tools.studio_tool({"tool_id": "webmcp-protocol-inspector"}))
     assert m["monorepo"] is True and m["third_party"] is False
     s = json.loads(tools.studio_search({"query": "ghidra"}))["results"][0]
