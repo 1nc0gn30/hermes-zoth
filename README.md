@@ -294,3 +294,7 @@ hermes plugins doctor . --ci
 MIT © 2026 Neal Frazier Tech (1nc0gn30)
 
 Engineered by Neal Frazier Tech (@1nc0gn30) • NullAI Platform · [github.com/1nc0gn30/hermes-zoth](https://github.com/1nc0gn30/hermes-zoth) · [nullai.tech](https://nullai.tech)
+
+---
+
+**Ecosystem:** [nullai.tech](https://nullai.tech) · [zoth.tech](https://zoth.tech) · [1nc0gn30.si](https://1nc0gn30.si) · [nealfrazier.tech](https://www.nealfrazier.tech)
