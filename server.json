@@ -4,25 +4,9 @@
   "description": "88-tool Zoth Studio catalog, ZothOS loopback probes, and Agent Bridge plugin for Hermes.",
   "version": "1.4.2",
   "title": "hermes-zoth",
-  "websiteUrl": "https://github.com/1nc0gn30/hermes-zoth",
+  "websiteUrl": "https://zoth.tech",
   "repository": {
     "url": "https://github.com/1nc0gn30/hermes-zoth",
     "source": "github"
-  },
-  "packages": [
-    {
-      "registryType": "other",
-      "identifier": "https://github.com/1nc0gn30/hermes-zoth",
-      "transport": {
-        "type": "stdio"
-      },
-      "runtimeHint": "python",
-      "packageArguments": [
-        {
-          "type": "positional",
-          "valueHint": "plugin-path"
-        }
-      ]
-    }
-  ]
+  }
 }
